@@ -43,8 +43,12 @@ JANELA_INICIO ?= 2025-01-01
 JANELA_FIM ?= 2025-12-31
 FONTE_VOTOS ?= dump
 LIMITE_RFB ?= 50
+# Receita: `receita` lê os arquivos mensais do cadastro aberto de CNPJ (em massa, todos os CNPJs, sem usar LIMITE_RFB; baixa
+# o que faltar para `data/receita/AAAA-MM/`, com RFB_CNPJ_BASE_URL no ambiente) e `brasilapi` volta a uma consulta por CNPJ
+# limitada por LIMITE_RFB (`LIMITE_RFB=0` desliga a Receita nos dois). Zips já baixados: ARGS="--receita-dir <pasta> --receita-sem-baixar".
+RFB_FONTE ?= receita
 ingest-nacional:
-	uv run python -m ingest.pipeline --nacional --fontes camara,ceap,cgu,tse,opensanctions,rfb --anos-ceap $(ANOS_CEAP) --janela-inicio $(JANELA_INICIO) --janela-fim $(JANELA_FIM) --fonte-votos $(FONTE_VOTOS) --limite-rfb $(LIMITE_RFB) --detalhar-deputados --incluir-proposicoes --pseudonimizar --db $(ORIGEM_NACIONAL) $(ARGS)
+	uv run python -m ingest.pipeline --nacional --fontes camara,ceap,cgu,tse,opensanctions,rfb --anos-ceap $(ANOS_CEAP) --janela-inicio $(JANELA_INICIO) --janela-fim $(JANELA_FIM) --fonte-votos $(FONTE_VOTOS) --rfb-fonte $(RFB_FONTE) --limite-rfb $(LIMITE_RFB) --detalhar-deputados --incluir-proposicoes --pseudonimizar --db $(ORIGEM_NACIONAL) $(ARGS)
 # Depois do `ingest-nacional`: motor, varredura de CPF e o arquivo enxuto em DESTINO_NACIONAL (data/nacional/, ignorado
 # pelo git; não sobrescreve o artefato da amostra). Para subir à Vercel, o arquivo tem de estar em data/sample/raio_x_publico.duckdb
 # (único caminho que o .vercelignore reabre): MOVA-o para lá (não copie: um .duckdb a mais na árvore reprova o deploy-check), tirando a amostra do lugar antes (o deploy-check reprova outro .duckdb).

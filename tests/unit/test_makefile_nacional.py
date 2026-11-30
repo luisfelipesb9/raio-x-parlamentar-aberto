@@ -108,3 +108,22 @@ def test_dry_run_verifica_nacional_usa_a_origem_e_os_anos_do_ingest():
     r = subprocess.run(["make", "-n", "verifica-nacional", "ORIGEM_NACIONAL=/tmp/nac.duckdb",
                         "ANOS_CEAP=2023,2024"], cwd=RAIZ, capture_output=True, text=True, check=True)
     assert "RAIO_X_DB=/tmp/nac.duckdb" in r.stdout and "--anos-ceap 2023,2024" in r.stdout
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make não instalado")
+def test_ingest_nacional_usa_a_receita_em_massa_e_aceita_voltar_a_brasilapi():
+    assert "--rfb-fonte $(RFB_FONTE)" in _alvo("ingest-nacional")
+    r = subprocess.run(["make", "-n", "ingest-nacional"], cwd=RAIZ, capture_output=True, text=True)
+    assert r.returncode == 0 and "--rfb-fonte receita" in r.stdout
+    r = subprocess.run(["make", "-n", "ingest-nacional", "RFB_FONTE=brasilapi"], cwd=RAIZ,
+                       capture_output=True, text=True)
+    assert "--rfb-fonte brasilapi" in r.stdout
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make não instalado")
+def test_amostra_nao_muda_continua_na_brasilapi_com_limite():
+    for alvo in ("sample", "sample-publico"):
+        r = subprocess.run(["make", "-n", alvo], cwd=RAIZ, capture_output=True, text=True)
+        assert r.returncode == 0
+        assert "--limite-rfb 50" in r.stdout
+        assert "--rfb-fonte" not in r.stdout and "--receita" not in r.stdout
