@@ -1,6 +1,6 @@
 # Rodada nacional real (27/11/2026): 513 deputados
 
-Primeira ingestão real dos 513 deputados em exercício, sem a Receita Federal. Tudo abaixo foi **medido
+Primeira ingestão real dos 513 deputados em exercício, a Receita Federal entrou depois, em 30/11/2026 (seção "Receita (30/11/2026)"). Tudo abaixo foi **medido
 nesta rodada**; o que não foi medido está em "Não verificado". Os números que ainda não estão no ar
 (site e API de produção seguem com a amostra de 20 deputados até o deploy) não foram propagados para
 `README.md`, `docs/HANDOFF.md` nem `docs/conteudo/`.
@@ -9,8 +9,8 @@ nesta rodada**; o que não foi medido está em "Não verificado". Os números qu
 - Câmara: 513 deputados em exercício; votos de 2025 pelo dump anual oficial; proposições (PL, PEC, PLP)
   apresentadas em 2025, sem teto, em fatias de 3 meses (a API recusa janela maior, ver #54).
 - CEAP 2023, 2024 e 2025; CGU (sanções e emendas); TSE 2022 por UF; OpenSanctions (PEP).
-- **Fora**: Receita Federal (cadastro de empresas e sócios). Sem ela, `links_cnpj` de empresa = 0 e as
-  regras que dependem de sócio e empresa (circuito R06/R06b, R09) não produzem achado nesta base.
+- **Receita Federal** (cadastro de empresas e sócios): não fez parte da primeira rodada de 27/11 (sem ela,
+  `links_cnpj` de empresa = 0 e R06/R06b/R09 não produziam achado). Foi incluída em 30/11/2026; ver a seção "Receita (30/11/2026)".
 - Pseudonimização (HMAC) ligada em todas as fontes, com o mesmo sal da base de produção.
 
 ## O que entrou (origem pseudonimizada, 1.046.016 fatos)
@@ -62,4 +62,32 @@ profundidade 2 do primeiro deputado (502 KB) 0,84 a 1,15 s, medidos do Mac do au
 - A diferença de 250 proposições listadas e não gravadas: 531 das 6.874 não têm autor entre os 513; a rodada não
   confirmou que as 250 são só as sem autor nem relator entre os 513.
 - Se o dump de votos traz voto de quem não é deputado em exercício (o filtro por universo os descarta).
-- Qualquer regra que dependa da Receita (sócios e empresas): não há dado.
+- Regras que dependem da Receita: na rodada de 27/11 não havia dado; a Receita entrou em 30/11 (seção abaixo).
+
+## Receita (30/11/2026)
+Fonte: arquivos mensais do cadastro aberto de CNPJ da Receita Federal, competência 2026-11 (32 arquivos,
+7,2 GB, lidos em streaming e filtrados), no lugar da consulta CNPJ a CNPJ pela BrasilAPI usada na amostra anterior.
+
+- CNPJs pedidos (fornecedores da cota e doadores PJ): 36.752; 36.751 encontrados (1 não consta nos arquivos).
+- 78.588 sócios gravados: nome, qualificação, data de entrada e CPF sempre mascarado como a Receita publica
+  (só os 6 dígitos do meio). Não são gravados endereço, telefone, e-mail, representante legal nem faixa etária.
+- Ligações despesa→empresa: 577.750.
+- Ingestão: 199 s, pico de memória de cerca de 2,0 GB do processo (inclui o banco carregado), 0 linhas tortas.
+- Base publicada: 1.253 achados em 506 deputados (R01 308, R03 24, R04 206, R05 499, R07 175, R06b 41);
+  grafo com 135.708 nós e 195.616 arestas; base pública de 35,1 MB. Estes números substituem os da seção
+  "Base pública publicada" acima, que descreve a rodada de 27/11.
+- R06b é só indício (nível baixo, CF 0,34): casamento entre sócio de empresa paga com a cota e doador da
+  campanha pelo nome e pelos dígitos visíveis do CPF mascarado, com a ressalva de possível homônimo. Não é
+  acusação nem prova. A R06 (confirmada por CPF íntegro) segue sem achado porque a Receita publica o CPF do
+  sócio mascarado. A R09 é composta e só roda no encadeamento regressivo (pergunta).
+- Verificação: 1.030 conferências do CEAP e do governismo contra os brutos, todas ok.
+- Limites que continuam: o município da empresa não vem com código IBGE; votos só de 2025; eleição só de 2022;
+  a Receita é uma foto de nov/2026 (sócios atuais, não o histórico).
+- O mapa de relações pode demorar mais para um deputado com muitas ligações (a API leva cerca de 1 a 2 s no 2º salto).
+
+### Não verificado (Receita)
+- Só a competência 2026-11 foi lida.
+- A identidade do sócio não é confirmada por CPF (mascarado); o casamento é por nome e dígitos visíveis.
+- Cold start: as primeiras chamadas no preview da Vercel levaram 2,6 a 4,7 s; depois, cerca de 0,3 s.
+- e2e do Playwright: 66 de 72 passaram com a paralelização padrão; 4 testes de grafo estouraram o tempo sob
+  carga, e os 19 de grafo passam em série.

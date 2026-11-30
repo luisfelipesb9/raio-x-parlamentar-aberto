@@ -8,7 +8,7 @@ atualizado: 2026-11-30
 
 **Os achados da API são pistas rastreáveis, não conclusões sobre a conduta de ninguém.** Veja o [método](/metodo) e a [política de uso e correção](https://github.com/luisfelipesb9/raio-x-parlamentar-aberto/blob/main/docs/politica-de-uso-e-correcao.md).
 
-A base pública cobre 20 deputados de Minas Gerais, votações de 04/02/2025 a 27/03/2025, despesas da cota de 2024 e a eleição de 2022. Não há dados em tempo real, não há dados da Receita Federal (empresas e sócios) e os votos são só de 2025.
+A base pública cobre os 513 deputados em exercício, com votos de 2025, despesas da cota de 2023 a 2025, a eleição de 2022 e a Receita Federal (empresas e sócios, competência 2026-11). Não há dados em tempo real e os votos são só de 2025.
 
 ## O que a API entrega e o que não entrega?
 
@@ -27,7 +27,7 @@ As rotas são:
 - `/perguntar`: prova regressiva de um objetivo para um deputado;
 - `/comparar`: comparação lado a lado de dois deputados.
 
-A documentação interativa fica em `/docs` da própria API. A API pública do projeto está em `https://raio-x-parlamentar-api.vercel.app`; desde 30/11/2026 ela serve a base nacional, com 513 deputados e 1.212 achados em 505 deles (antes disso, uma amostra de 20 deputados de MG), e a base é pseudonimizada. O projeto não definiu limite de uso, garantia de disponibilidade nem prazo de atualização.
+A documentação interativa fica em `/docs` da própria API. A API pública do projeto está em `https://raio-x-parlamentar-api.vercel.app`; desde 30/11/2026 ela serve a base nacional, com 513 deputados e 1.253 achados em 506 deles (antes disso, uma amostra de 20 deputados de MG), e a base é pseudonimizada. O projeto não definiu limite de uso, garantia de disponibilidade nem prazo de atualização.
 
 ## Como chamar a API?
 
@@ -97,7 +97,8 @@ Estes cuidados valem para o uso do projeto e podem mudar com o tempo:
 - a API da Câmara já devolveu o erro HTTP 429 e o limite não é documentado, por isso o projeto faz pausas, novas tentativas e usa arquivos em lote;
 - o id de despesa da cota se repete, por isso o projeto monta uma chave com o `idDocumento` mais um hash da linha;
 - o quadro de sócios da Receita vem com CPF mascarado;
-- a BrasilAPI não é adequada para ingestão em massa, e o projeto a usa só para uma amostra pequena de CNPJs.
+- a Receita é uma foto de nov/2026 (sócios atuais, não o histórico);
+- a base nacional lê os arquivos mensais do cadastro aberto de CNPJ; a BrasilAPI, que não é adequada para ingestão em massa, foi usada só na amostra anterior de 20 deputados.
 
 Para a conferência dos dados, `make verifica` recalcula o governismo e a cota a partir dos brutos e compara com o banco. Em 26/11/2026 foram 44 conferências e nenhuma divergência. Isso prova que o sistema reproduz o dado oficial, não que o dado oficial esteja certo.
 
@@ -108,7 +109,7 @@ O código é MIT, e os dados seguem a licença ou os termos de cada fonte. O lev
 - **Câmara dos Deputados e CEAP:** sem licença nomeada; os termos do portal pedem a citação da fonte. A licença formal da API está a confirmar.
 - **TSE:** Creative Commons Atribuição (CC BY) nos conjuntos de 2022, sem versão declarada. A licença não dispensa as obrigações da LGPD.
 - **CGU:** CEIS e CNEP aparecem no catálogo como domínio público (leitura indireta). Emendas e PEP têm licença não especificada. Em todos os casos, cite a fonte.
-- **Receita Federal:** conjunto mensal do CNPJ em CC BY (leitura indireta); a BrasilAPI não tem termos de uso dos dados.
+- **Receita Federal:** conjunto mensal do cadastro aberto de CNPJ em CC BY, lido direto dos arquivos (competência 2026-11); a BrasilAPI, usada só na amostra anterior, não tem termos de uso dos dados.
 - **OpenSanctions:** CC BY-NC 4.0, só para uso não comercial. Quem usar o projeto para fins comerciais deve desativar essa fonte ou obter licença própria.
 - **Fotos:** exibidas por link, com o crédito "Foto: Câmara dos Deputados".
 

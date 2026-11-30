@@ -10,7 +10,7 @@ atualizado: 2026-11-30
 
 O Raio-X Parlamentar é um sistema aberto que reúne dados públicos sobre deputados federais (votos, projetos, gastos da cota, emendas, doações, empresas e sanções) e os explica em linguagem simples. Cada conclusão mostra como foi obtida e o quanto é certa.
 
-Ele cobre os 513 deputados em exercício, mas só com votos de 2025, despesas da cota de 2023 a 2025 e a eleição de 2022, e sem os dados da Receita Federal. Veja o [método](/metodo).
+Ele cobre os 513 deputados em exercício, mas só com votos de 2025, despesas da cota de 2023 a 2025 e a eleição de 2022, com a Receita Federal em foto de nov/2026 (sócios atuais). Veja o [método](/metodo).
 
 ## Isto é uma acusação contra deputados?
 
@@ -32,13 +32,13 @@ O código está no [repositório do projeto](https://github.com/luisfelipesb9/ra
 
 ## Quais deputados e períodos estão no site?
 
-O site cobre os 513 deputados em exercício, com votos de 2025 (04/02/2025 a 16/12/2025), proposições (PL, PEC e PLP) de 2025, despesas da cota de 2023 a 2025 e a eleição de 2022. Ficam de fora a Receita Federal (empresas e sócios), votos de anos anteriores e eleições anteriores a 2022.
+O site cobre os 513 deputados em exercício, com votos de 2025 (04/02/2025 a 16/12/2025), proposições (PL, PEC e PLP) de 2025, despesas da cota de 2023 a 2025 e a eleição de 2022. Ficam de fora o histórico de sócios da Receita Federal (só há a foto de nov/2026), votos de anos anteriores e eleições anteriores a 2022.
 
 Se o seu deputado não está na lista, o site não tem informação sobre ele. Isso não quer dizer que não haja nada a saber.
 
 ## De onde vêm os dados?
 
-Os dados vêm de fontes oficiais abertas: [Câmara dos Deputados](https://dadosabertos.camara.leg.br/) (votos, proposições e cota parlamentar), [TSE](https://dadosabertos.tse.jus.br/) (candidaturas e doações), Controladoria-Geral da União (empresas punidas e emendas), Receita Federal (sócios de empresas, ainda não ingerida na base nacional), IBGE (códigos de município) e, de forma opcional, OpenSanctions (pessoas politicamente expostas).
+Os dados vêm de fontes oficiais abertas: [Câmara dos Deputados](https://dadosabertos.camara.leg.br/) (votos, proposições e cota parlamentar), [TSE](https://dadosabertos.tse.jus.br/) (candidaturas e doações), Controladoria-Geral da União (empresas punidas e emendas), Receita Federal (sócios de empresas, dos arquivos mensais do cadastro aberto de CNPJ, competência 2026-11), IBGE (códigos de município) e, de forma opcional, OpenSanctions (pessoas politicamente expostas).
 
 Cada achado traz o link do documento oficial. A página Fontes mostra a data da coleta de cada dado.
 

@@ -82,7 +82,7 @@ documento [DATA_LICENSES.md](DATA_LICENSES.md) lista cada fonte, a atribuição 
 ## Limitações
 - Os fatores de certeza e os limiares das regras são escolhas do especialista, **não calibradas** com dados rotulados.
 - A base cobre os 513 deputados em exercício, mas só com votos de 2025 e a eleição de 2022; a cota (CEAP) vai de 2023 a 2025.
-- A Receita Federal (empresas e sócios) não foi ingerida: R06, R06b e R09 não geram achado nesta base, e isso não significa que não haja vínculo.
+- A Receita Federal (empresas e sócios) foi ingerida dos arquivos mensais do cadastro aberto de CNPJ, competência 2026-11 (foto de nov/2026, sócios atuais). A R06b gera 41 indícios (nível baixo, CF 0,34; não são acusação nem prova, e pode haver homônimo); a R06 confirmada segue sem achado porque o CPF do sócio vem mascarado; a R09 só roda no encadeamento regressivo.
 - Os votos são só de 2025, então o governismo é um retrato parcial do mandato.
 - A validação com leigos não foi feita e a comparação externa é parcial (ver [HANDOFF](docs/HANDOFF.md)).
 

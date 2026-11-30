@@ -8,7 +8,7 @@ atualizado: 2026-11-30
 
 **Os exemplos desta página usam dados fictícios. Os dados reais mostram pistas, não acusações; veja o [método](/metodo).** O código é de um trabalho de disciplina de graduação (Sistemas Especialistas, Bacharelado em Sistemas de Informação, Unimontes), não uma referência acadêmica validada. O conteúdo está no [repositório](https://github.com/luisfelipesb9/raio-x-parlamentar-aberto) sob licença MIT.
 
-A base de dados real cobre os 513 deputados em exercício, com votos de 2025 (04/02/2025 a 16/12/2025), despesas da cota de 2023 a 2025 e a eleição de 2022. Não tem dados da Receita Federal. Os fatores de certeza e os limites das regras são escolhas do especialista e não foram calibrados.
+A base de dados real cobre os 513 deputados em exercício, com votos de 2025 (04/02/2025 a 16/12/2025), despesas da cota de 2023 a 2025 e a eleição de 2022. Inclui a Receita Federal (cadastro de CNPJ, competência 2026-11, só sócios atuais). Os fatores de certeza e os limites das regras são escolhas do especialista e não foram calibrados.
 
 ## Quais são os blocos de um sistema especialista e onde estão no código?
 
@@ -105,8 +105,8 @@ O sistema é um trabalho de graduação, com limites claros. Os principais:
 - os achados não foram validados com leigos;
 - a comparação externa cobre só a R01, com o Radar do Congresso: 13 de 14 deputados na mesma classificação, em consulta de 25/11/2026 sobre a amostra anterior de 20 deputados;
 - os votos são só de 2025 e a eleição é só a de 2022;
-- a Receita Federal não foi ingerida, então R06, R06b e R09 não geram achado nesta base;
-- a R06 confirmada não dispara com os dados reais da Receita, porque o quadro de sócios vem mascarado;
+- a Receita é uma foto de nov/2026 (sócios atuais, não o histórico) e o município da empresa não vem com código IBGE; a R06b gera 41 achados, todos indício (nível baixo, CF 0,34), e a R09 só roda quando alguém faz a pergunta;
+- a R06 confirmada não dispara com os dados reais da Receita, porque o CPF do sócio vem mascarado (só os 6 dígitos do meio); a R06b casa pelo nome e pelos dígitos visíveis, e pode ser homônimo;
 - as conclusões do sistema não são afirmações sobre irregularidade.
 
 Ele também não deve ser comparado em qualidade a sistemas históricos como o MYCIN. Usa as ideias dele, em escala pequena.
