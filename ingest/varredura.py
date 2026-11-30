@@ -42,7 +42,7 @@ class Achado(NamedTuple):
 # traz o ponto entre os grupos de 3).
 _REF_SQ = re.compile(r'(candidatura:|"tipo":\s*"votos_municipio",\s*"id_oficial":\s*")(\d{11})(?!\d)')
 _VALOR_CRU = re.compile(r"(?<![\d.])\d{9}\.\d{2}(?![\d.])")
-# Id de nó do grafo termina em hash hexadecimal de 12 caracteres (`pessoa:socio:<CNPJ>:f76135784617`): se
+# Id de nó do grafo termina em hash hexadecimal de 12 caracteres (`pessoa:socio:<CNPJ>:<12 hex>`): se
 # o hash começa com uma letra a-f seguida de 11 dígitos, esses 11 dígitos fecham como CPF em ~1% dos
 # casos, por coincidência. Só vale depois de ":" e com pelo menos uma letra (um CPF nunca tem letra).
 _HASH_DE_ID = re.compile(r"(?<=:)(?=[0-9a-f]*[a-f])[0-9a-f]{12}(?![0-9A-Za-z])")
