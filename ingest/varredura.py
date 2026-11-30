@@ -35,18 +35,22 @@ class Achado(NamedTuple):
     campo: str
 
 
-# Derivados (findings, links, grafo) repetem ids públicos e números dos fatos. Duas formas que podem
+# Derivados (findings, links, grafo) repetem ids públicos e números dos fatos. Três formas que podem
 # fechar como CPF por coincidência (~1%) e não são CPF: o SQ_CANDIDATO (em `candidatura:<SQ>` e no
 # `id_oficial` `<SQ>:<município>` de `votos_municipio`), só quando o SQ é de uma `candidatura` que está
 # no banco, e o valor em reais cru, com 9 dígitos, ponto e 2 casas (`123456789.12`; CPF com ponto
 # traz o ponto entre os grupos de 3).
 _REF_SQ = re.compile(r'(candidatura:|"tipo":\s*"votos_municipio",\s*"id_oficial":\s*")(\d{11})(?!\d)')
 _VALOR_CRU = re.compile(r"(?<![\d.])\d{9}\.\d{2}(?![\d.])")
+# Id de nó do grafo termina em hash hexadecimal de 12 caracteres (`pessoa:socio:<CNPJ>:f76135784617`): se
+# o hash começa com uma letra a-f seguida de 11 dígitos, esses 11 dígitos fecham como CPF em ~1% dos
+# casos, por coincidência. Só vale depois de ":" e com pelo menos uma letra (um CPF nunca tem letra).
+_HASH_DE_ID = re.compile(r"(?<=:)(?=[0-9a-f]*[a-f])[0-9a-f]{12}(?![0-9A-Za-z])")
 
 
 def _sem_ids_publicos(texto: str, sqs: frozenset[str] | set[str]) -> str:
     texto = _REF_SQ.sub(lambda m: m.group(1) + ("#" if m.group(2) in sqs else m.group(2)), texto)
-    return _VALOR_CRU.sub("#", texto)
+    return _HASH_DE_ID.sub("#", _VALOR_CRU.sub("#", texto))
 
 
 def tem_cpf_derivado(texto: str, sqs: frozenset[str] | set[str] = frozenset()) -> bool:
