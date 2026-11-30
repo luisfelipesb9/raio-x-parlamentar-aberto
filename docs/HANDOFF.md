@@ -37,6 +37,7 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 | Regras R01–R09 e R06b | prontas (R09 só no regressivo) |
 | graph/ (projeção, subgrafo, backlinks, afinidade de votos) | pronto |
 | api/ (endpoints GET somente leitura, ver `api/README.md`; RFC 7807, cache por impressão digital do banco) | pronto |
+| Receita em massa (`--rfb-fonte receita`, `ProvedorReceitaMensal`; ver [ingest-nacional](ampliacao/ingest-nacional.md)) | implementada e testada **sem rede** com zips sintéticos; nenhum arquivo real da Receita foi lido por esta implementação, então volume, tempo e memória continuam não medidos |
 | Pipeline nacional (`--nacional`, `make ingest-nacional`/`publicar-nacional`): flags da Câmara, escopo gravado no bruto, `verifica` com CEAP de vários anos | implementado e testado **sem rede**; **nenhuma rodada nacional real foi executada**, então tempo, memória e tamanho do arquivo continuam não medidos (ADR-011, critérios de aceite) |
 | DB de amostra (`data/sample/raio_x_sample.duckdb`) | pronto, gerado por `make sample` |
 | web/ (ficha, grafo Cytoscape, perguntar/comparar, glossário) | **pronto**: rotas em `web/src/app` (busca, ficha, grafo, perguntar, comparar, glossário, fontes); lint/test/build e e2e Playwright em desktop e 375px; identidade visual "raio-x" em `web/DESIGN.md` |
