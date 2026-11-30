@@ -41,6 +41,7 @@ from repo.store import Store
 from sources import REGISTRY
 from sources.camara.escopo import avaliar_reuso, escopo_da_coleta
 from sources.camara.source import FONTES_VOTOS
+from sources.rfb.resultado import ResultadoCnpj
 
 FONTES_QUE_FILTRAM = ("ceap", "cgu", "tse", "opensanctions")  # só gravam o que é de deputado conhecido
 ORDEM = ("camara", "ceap", "cgu", "tse", "opensanctions", "rfb")  # ordem de execução fixa
@@ -79,15 +80,6 @@ def selecionar_escopo(deputados: Iterable[Fact], uf: str | None, amostra: int | 
 
 
 # ---------- provedor de dados da Receita (ponto de extensão) ----------
-
-@dataclass
-class ResultadoCnpj:
-    """O que um provedor devolve: fatos `empresa`/`socio` e os CNPJs que não conseguiu obter
-    (a empresa fica sem dados da Receita; nada é inventado)."""
-
-    fatos: list[Fact]
-    indisponiveis: list[str] = field(default_factory=list)
-
 
 class ProvedorCnpj(Protocol):
     """Quem entrega empresa e quadro societário de uma lista de CNPJs (14 posições, válidos).
