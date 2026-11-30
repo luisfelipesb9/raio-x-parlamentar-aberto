@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import inspect
 import json
+import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
@@ -41,8 +42,11 @@ from repo.store import Store
 from sources import REGISTRY
 from sources.camara.escopo import avaliar_reuso, escopo_da_coleta
 from sources.camara.source import FONTES_VOTOS
+from sources.rfb.receita_mensal import ProvedorReceitaMensal, diretorio_padrao
+from sources.rfb.resultado import ResultadoCnpj
 
 FONTES_QUE_FILTRAM = ("ceap", "cgu", "tse", "opensanctions")  # só gravam o que é de deputado conhecido
+FONTES_RFB = ("brasilapi", "receita")
 ORDEM = ("camara", "ceap", "cgu", "tse", "opensanctions", "rfb")  # ordem de execução fixa
 
 
@@ -80,26 +84,20 @@ def selecionar_escopo(deputados: Iterable[Fact], uf: str | None, amostra: int | 
 
 # ---------- provedor de dados da Receita (ponto de extensão) ----------
 
-@dataclass
-class ResultadoCnpj:
-    """O que um provedor devolve: fatos `empresa`/`socio` e os CNPJs que não conseguiu obter
-    (a empresa fica sem dados da Receita; nada é inventado)."""
-
-    fatos: list[Fact]
-    indisponiveis: list[str] = field(default_factory=list)
-
-
 class ProvedorCnpj(Protocol):
     """Quem entrega empresa e quadro societário de uma lista de CNPJs (14 posições, válidos).
 
     `em_massa=False`: consulta um CNPJ por vez em serviço de terceiros (BrasilAPI); o pipeline
     entrega só os `--limite-rfb` CNPJs de maior valor. `em_massa=True`: aguenta o conjunto inteiro
-    (ex.: um futuro provedor que varre o arquivo mensal filtrado da Receita em streaming); o
+    (`ProvedorReceitaMensal`, que varre em streaming os arquivos mensais da Receita); o
     pipeline entrega todos e o limite não vale. `--limite-rfb 0` desliga a Receita em ambos.
     Para plugar um provedor novo: implemente `buscar` e passe `Pipeline(provedor_rfb=...)`.
     """
 
     em_massa: bool
+    # `Fact.fonte` dos fatos que o provedor produz (None se não se aplica): o pipeline só dá por
+    # "já gravada" a `empresa` dessa fonte, e a de outro provedor é pedida de novo e substituída
+    fonte_fato: str | None
 
     def buscar(self, cnpjs: Sequence[str], reusar_raw: bool) -> ResultadoCnpj: ...
 
@@ -108,6 +106,7 @@ class ProvedorBrasilApi:
     """Padrão: a fonte `rfb` do registro (BrasilAPI, uma consulta por CNPJ, com pausa e retry)."""
 
     em_massa = False
+    fonte_fato = None
 
     def __init__(self, fonte: Any):
         self.fonte = fonte
@@ -145,6 +144,12 @@ class Opcoes:
     reusar_dumps: bool = False  # o dump muda todo dia: só é reaproveitado do disco se pedido
     retomar: bool = True  # retoma o checkpoint de uma coleta que caiu
     nacional: bool = False  # todos os deputados em exercício (a CLI também tira os tetos)
+    # Receita (passo `rfb`): "brasilapi" (uma consulta por CNPJ, limitada por `limite_rfb`) ou
+    # "receita" (arquivos mensais do cadastro aberto, em massa, sem limite; ver sources/rfb/receita_mensal.py)
+    rfb_fonte: str = "brasilapi"
+    receita_dir: str | None = None  # base dos zips (padrão: `receita/` ao lado da pasta dos brutos)
+    receita_competencia: str | None = None  # AAAA-MM; None: a mais recente que responder
+    receita_baixar: bool = True  # False: só usa os zips que já estão em `receita_dir`
 
 
 @dataclass
@@ -162,6 +167,16 @@ class Pipeline:
     universo: set[str] = field(default_factory=set)
     relatorio: dict[str, Any] = field(default_factory=dict)
     salt: str | None = None
+    _provedor: ProvedorCnpj | None = field(default=None, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        # falha cedo: sem como obter os dados da Receita, a rodada só quebraria no fim, depois de
+        # coletar todas as outras fontes
+        o = self.opcoes
+        if o.rfb_fonte == "receita" and "rfb" in o.fontes and o.limite_rfb > 0:
+            provedor = self._provedor_rfb()
+            if isinstance(provedor, ProvedorReceitaMensal):
+                provedor.verificar_pre_requisitos(o.reusar_raw)
 
     # ----- orquestração -----
 
@@ -169,6 +184,8 @@ class Pipeline:
         if self.opcoes.nacional and (self.opcoes.uf or self.opcoes.amostra):
             raise ValueError("modo nacional não combina com --uf/--amostra: ele cobre todos os "
                              "deputados em exercício")
+        if self.opcoes.rfb_fonte not in FONTES_RFB:
+            raise ValueError(f"rfb_fonte deve ser um de {FONTES_RFB}, recebi {self.opcoes.rfb_fonte!r}")
         if self.opcoes.fonte_votos not in FONTES_VOTOS:
             raise ValueError(f"fonte_votos deve ser um de {FONTES_VOTOS}, "
                              f"recebi {self.opcoes.fonte_votos!r}")
@@ -525,32 +542,59 @@ class Pipeline:
         self.relatorio["opensanctions"] = {"peps_lidos": len(peps), **res.resumo(),
                                            "gravados": len(ficam)}
 
+    def _provedor_rfb(self) -> ProvedorCnpj:
+        if self.provedor_rfb is not None:
+            return self.provedor_rfb
+        if self._provedor is None:
+            o = self.opcoes
+            if o.rfb_fonte == "receita":
+                self._provedor = ProvedorReceitaMensal(
+                    o.receita_dir or diretorio_padrao(), competencia=o.receita_competencia,
+                    baixar=o.receita_baixar, log=self.log)
+            else:
+                self._provedor = ProvedorBrasilApi(self.registry["rfb"]())
+        return self._provedor
+
     def _passo_rfb(self) -> None:
         o = self.opcoes
         if o.limite_rfb <= 0:
             self.relatorio["rfb"] = {"consultados": 0}
             return
-        provedor = self.provedor_rfb or ProvedorBrasilApi(self.registry["rfb"]())
-        cnpjs = self._cnpjs_para_rfb(None if provedor.em_massa else o.limite_rfb)
+        provedor = self._provedor_rfb()
+        cnpjs = self._cnpjs_para_rfb(None if provedor.em_massa else o.limite_rfb,
+                                     provedor.fonte_fato)
         if not cnpjs:
             self.relatorio["rfb"] = {"consultados": 0}
             return
         res = provedor.buscar(cnpjs, o.reusar_raw)
         fatos = res.fatos
-        self.store.delete_facts("socio", onde={"cnpj": cnpjs})
+        # `socio` antigo (de outro provedor ou de uma rodada anterior) sai só do CNPJ que o provedor
+        # devolveu (a `empresa` é regravada por chave, então a do provedor anterior é substituída). CNPJ que
+        # ele não devolveu mantém o que tinha, salvo se esse dado já era da própria fonte (rodada repetida).
+        antigas = {e.chave: e.fonte for e in self.store.facts_by_tipo("empresa")}
+        voltaram = {f.id_oficial for f in fatos}
+        limpar = [c for c in cnpjs if c in voltaram
+                  or (provedor.fonte_fato and antigas.get(c) == provedor.fonte_fato)]
+        self.store.delete_facts("socio", onde={"cnpj": limpar})
         self._gravar(fatos)
         if res.indisponiveis:
             self.log(f"    ATENÇÃO: {len(res.indisponiveis)} CNPJ(s) sem dados da Receita "
                      f"(provedor indisponível): {', '.join(res.indisponiveis)}")
+        if res.nao_encontrados:
+            self.log(f"    ATENÇÃO: {len(res.nao_encontrados)} CNPJ(s) não constam nos dados da "
+                     "Receita; ficam sem empresa e sem sócios")
         self.relatorio["rfb"] = {"consultados": len(cnpjs),
                                  "empresas": sum(1 for f in fatos if f.tipo == "empresa"),
                                  "socios": sum(1 for f in fatos if f.tipo == "socio"),
                                  "indisponiveis": res.indisponiveis}
+        if res.relatorio or res.nao_encontrados:
+            self.relatorio["rfb"] |= {**res.relatorio, "nao_encontrados": res.nao_encontrados}
 
-    def _cnpjs_para_rfb(self, limite: int | None) -> list[str]:
+    def _cnpjs_para_rfb(self, limite: int | None, fonte_fato: str | None = None) -> list[str]:
         """Os `limite` CNPJs válidos de maior valor vistos em despesa_ceap/doacao (PJ) (todos, se
         `limite` for None), menos os que já têm `empresa` gravada: re-executar com o mesmo limite
-        não consulta nada de novo."""
+        não consulta nada de novo. Com `fonte_fato` (provedor em massa), só conta como já gravada a
+        `empresa` DESSA fonte: a vinda de outro provedor (BrasilAPI) é pedida de novo e substituída."""
         valor: dict[str, float] = defaultdict(float)
         for f in self.store.facts_by_tipo("despesa_ceap"):
             if f.atributos.get("cnpj") and self._no_escopo(f.atributos.get("deputado_id")):
@@ -559,7 +603,8 @@ class Pipeline:
             doc = normalizar_cnpj(f.atributos.get("doador_cpf_cnpj"))  # PF, hash e máscara: None
             if doc:
                 valor[doc] += abs(float(f.atributos.get("valor") or 0))
-        conhecidos = {e.chave for e in self.store.facts_by_tipo("empresa")}
+        conhecidos = {e.chave for e in self.store.facts_by_tipo("empresa")
+                      if fonte_fato is None or e.fonte == fonte_fato}
         ranking = [c for c, _ in sorted(valor.items(), key=lambda kv: (-kv[1], kv[0]))
                    if cnpj_valido(c)][:limite]
         return [c for c in ranking if c not in conhecidos]
@@ -589,6 +634,12 @@ def _lista_de_anos(texto: str) -> tuple[int, ...]:
     return tuple(dict.fromkeys(int(p) for p in partes))
 
 
+def _competencia(texto: str) -> str:
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", texto):
+        raise argparse.ArgumentTypeError(f"competência inválida: {texto!r} (esperado AAAA-MM)")
+    return texto
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--fontes", "--fonte", default="camara",
@@ -603,7 +654,21 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--nacional", action="store_true",
                     help="todos os deputados em exercício: sem --uf/--amostra e, salvo se dados, sem "
                          "teto de votações (--max-votacoes) nem de proposições (--max-proposicoes)")
-    ap.add_argument("--limite-rfb", type=int, default=50, help="máx. de CNPJs consultados (0=nenhum)")
+    ap.add_argument("--limite-rfb", type=int, default=50,
+                    help="máx. de CNPJs consultados na BrasilAPI (0=nenhum, também com --rfb-fonte receita, "
+                         "que não tem limite)")
+    ap.add_argument("--rfb-fonte", choices=FONTES_RFB, default="brasilapi",
+                    help="de onde vêm empresa e sócios: brasilapi (uma consulta por CNPJ, limitada por "
+                         "--limite-rfb) ou receita (arquivos mensais do cadastro aberto da Receita, em "
+                         "massa; precisa de RFB_CNPJ_BASE_URL para baixar)")
+    ap.add_argument("--receita-dir", help="base dos zips da Receita; os de uma competência ficam em "
+                    "<dir>/AAAA-MM/ e o que já estiver lá não é baixado de novo (padrão: receita/ ao "
+                    "lado de $RAIO_X_RAW, ex.: data/receita)")
+    ap.add_argument("--receita-competencia", type=_competencia, metavar="AAAA-MM",
+                    help="competência dos arquivos da Receita (padrão: a mais recente que responder, "
+                         "do mês atual até 3 meses atrás)")
+    ap.add_argument("--receita-sem-baixar", dest="receita_baixar", action="store_false",
+                    help="não baixa nada da Receita: usa só os zips que já estão em --receita-dir")
     ap.add_argument("--max-votacoes", type=int, default=None,
                     help="teto de votações da janela toda (padrão: 30; sem teto com --nacional)")
     ap.add_argument("--janela-inicio", default="2025-01-01")
@@ -650,7 +715,9 @@ def opcoes_da_cli(argv: list[str] | None = None) -> tuple[Opcoes, str | None]:
     fontes = tuple(f.strip() for f in a.fontes.split(",") if f.strip())
     op = Opcoes(fontes=fontes, uf=a.uf, ano=a.ano, anos_ceap=a.anos_ceap,
                 ano_eleicao=a.ano_eleicao, amostra=a.amostra,
-                limite_rfb=a.limite_rfb, max_votacoes=max_votacoes,
+                limite_rfb=a.limite_rfb, rfb_fonte=a.rfb_fonte, receita_dir=a.receita_dir,
+                receita_competencia=a.receita_competencia, receita_baixar=a.receita_baixar,
+                max_votacoes=max_votacoes,
                 janela_inicio=a.janela_inicio, janela_fim=a.janela_fim, max_pep=a.max_pep,
                 reusar_raw=a.reusar_raw, detalhar_deputados=a.detalhar_deputados,
                 incluir_proposicoes=a.incluir_proposicoes, max_proposicoes=max_prop,

@@ -30,6 +30,7 @@ const FONTES: Record<string, string> = {
   tse_votacao_munzona: "TSE: votos por município",
   opensanctions_br_pep: "OpenSanctions: pessoas politicamente expostas (PEP)",
   brasilapi_cnpj: "Receita Federal (via BrasilAPI): empresas e sócios",
+  receita_dados_abertos_cnpj: "Receita Federal, dados abertos do CNPJ",
 };
 
 export const rotuloFonte = (fonte: string): string => FONTES[fonte] ?? fonte.replaceAll("_", " ");

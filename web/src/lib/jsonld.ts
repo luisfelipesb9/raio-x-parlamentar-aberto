@@ -59,14 +59,16 @@ export function siteLd() {
 }
 
 /**
- * Fontes oficiais que a ingestão usa de fato (as mesmas que /fontes mostra). A Receita Federal entra "via BrasilAPI"
- * porque hoje o CNPJ é consultado por lá, só para uma amostra de CNPJs.
+ * Fontes oficiais que a ingestão usa de fato (as mesmas que /fontes mostra). A Receita Federal aparece de dois jeitos, e cada um diz o
+ * que é: os arquivos mensais dos dados abertos do CNPJ (leitura direta, em massa) e a BrasilAPI (consulta CNPJ a CNPJ, usada na
+ * amostra anterior).
  */
 const FONTES_OFICIAIS = [
   { name: "Câmara dos Deputados, Dados Abertos (cadastro, votações, projetos e cota parlamentar)", url: "https://dadosabertos.camara.leg.br/" },
   { name: "Tribunal Superior Eleitoral, Portal de Dados Abertos (candidaturas, doações e votos)", url: "https://dadosabertos.tse.jus.br/" },
   { name: "Controladoria-Geral da União, Portal da Transparência (CEIS, CNEP e emendas)", url: "https://portaldatransparencia.gov.br/" },
-  { name: "Receita Federal, Cadastro Nacional da Pessoa Jurídica (CNPJ), via BrasilAPI", url: "https://brasilapi.com.br/" },
+  { name: "Receita Federal, dados abertos do Cadastro Nacional da Pessoa Jurídica (CNPJ), arquivos mensais", url: "https://www.gov.br/receitafederal/pt-br/assuntos/orientacao-tributaria/cadastros/consultas/dados-publicos-cnpj" },
+  { name: "Receita Federal, Cadastro Nacional da Pessoa Jurídica (CNPJ), consulta pela BrasilAPI (amostra anterior)", url: "https://brasilapi.com.br/" },
   { name: "OpenSanctions, lista de pessoas politicamente expostas do Brasil (br_pep)", url: "https://www.opensanctions.org/datasets/br_pep/" },
 ] as const;
 

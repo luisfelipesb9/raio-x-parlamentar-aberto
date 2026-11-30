@@ -5,6 +5,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 
 ## [Não lançado]
 ### Adicionado
+- Receita em massa (`--rfb-fonte receita`, `make ingest-nacional`): `ProvedorReceitaMensal` filtra em streaming os arquivos mensais do cadastro aberto de CNPJ
+  e devolve os mesmos fatos `empresa` e `socio` da BrasilAPI, com download sequencial e retomável e bruto filtrado reaproveitável com `--reusar-raw`.
 - Banco público enxuto ([ADR-011](docs/adr/ADR-011-publicacao-enxuta-e-leitura-sob-demanda.md)): `make publicar` materializa grafo,
   inferência e contagens do banco completo e grava só os fatos que a API lê, sem chave primária, para caber na Vercel Hobby com 513 deputados.
 ### Alterado

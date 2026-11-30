@@ -82,6 +82,54 @@ agregadas, HIPÓTESE) não foi medido; extrapole pelos ~950 B por linha agregada
 candidatos e receitas da UF) do modo acumulado, ou seja ~250 MB só do bruto de SP, mais o
 buffer fixo de leitura (~6 MiB).
 
+## Receita Federal em massa (`--rfb-fonte receita`)
+
+O padrão continua sendo a BrasilAPI (`--rfb-fonte brasilapi`): uma consulta por CNPJ, limitada por `--limite-rfb`. Para a base nacional
+(dezenas de milhares de CNPJs) o `make ingest-nacional` usa `--rfb-fonte receita`: o provedor
+`sources/rfb/receita_mensal.py::ProvedorReceitaMensal` (`em_massa = True`, o ponto de extensão `ProvedorCnpj`) lê os arquivos mensais do
+cadastro aberto de CNPJ da Receita e devolve os **mesmos** fatos `empresa` e `socio` da BrasilAPI, só dos CNPJs que o pipeline pede. Com
+ele o `--limite-rfb` não vale (todos os CNPJs válidos entram), mas `--limite-rfb 0` continua desligando a Receita. `make sample` e
+`make sample-publico` não mudam (BrasilAPI, limite 50).
+
+**Arquivos.** Por competência (`AAAA-MM`): `Empresas0..9`, `Estabelecimentos0..9`, `Socios0..9`, `Qualificacoes` e `Municipios` (zips com
+um csv cada, sem cabeçalho, `;`, tudo entre aspas, latin-1). Cada zip é lido em streaming (`ZipFile.open` + `csv`), nunca descompactado
+inteiro em disco nem na memória. Empresas e sócios são filtrados pelo CNPJ básico (8 posições) e estabelecimentos pelo CNPJ completo; o
+CNPJ pode ser alfanumérico (comparado como texto em maiúsculas). Só as colunas necessárias são guardadas.
+
+**O que vira fato.** `empresa` (chave = CNPJ completo): `razao_social`, `situacao` (NULA, ATIVA, SUSPENSA, INAPTA ou BAIXADA), `cnae`,
+`municipio_nome` (de `Municipios.zip`), `nome_fantasia`, `uf`, `abertura`, `matriz` e `competencia`. **`municipio_ibge` é sempre `None`**: os
+arquivos trazem o código TOM/SIAFI do município, não o do IBGE, e nenhum é inventado. `socio` (chave `CNPJ:NOME#n`): `nome`, `cpf_cnpj` (CPF
+mascarado como a Receita entrega, CNPJ se o sócio é PJ, `None` se estrangeiro), `qualificacao` (texto de `Qualificacoes.zip`), `tipo_socio`
+e `entrada`. O quadro societário é da raiz do CNPJ: cada estabelecimento pedido recebe os sócios. `fonte = receita_dados_abertos_cnpj`,
+`id_oficial` = CNPJ, `url` = a página oficial dos dados abertos do CNPJ. **Nunca** se grava endereço, telefone, e-mail, faixa etária nem
+CPF e nome do representante legal (minimização, LGPD). CNPJ pedido que não consta nos arquivos vai para `nao_encontrados` no relatório (sem
+fato e sem erro). Linha com número de colunas errado é contada e ignorada (`linhas_tortas`); passando de mil, a rodada aborta. Estabelecimento sem a raiz em `Empresas*.zip` vira `empresa` com `razao_social = None` (não se inventa), contada em `empresas_sem_razao_social`. O CPF de sócio sai sempre como `***NNNNNN**`.
+
+**Download.** O servidor da Receita é lento e instável, então é sequencial (nunca em paralelo), com pausa entre arquivos, retomada por
+`Range` a partir do `.part`, retry com espera exponencial (respeita `Retry-After`) e conferência de que o zip está íntegro antes de
+renomear. A retomada confere o `Content-Range` (o Nextcloud da Receita responde 206 com o arquivo inteiro a um `Range` com início K: nesse caso o `.part` recomeça do zero), o tamanho final e a integridade do zip antes de renomear; o contador de tentativas zera quando um ciclo avança, e o sha256 sai do próprio download (zip já no disco reaproveita o do manifesto se tamanho e mtime não mudaram). A competência não pedida e publicada pela metade (404 num arquivo) recua para o mês anterior, pois todos os zips são garantidos antes de ler qualquer um. Sem `RFB_CNPJ_BASE_URL` e sem zips completos, o `Pipeline` falha na construção, antes de coletar qualquer fonte. O log de progresso vai pelo `log` do pipeline e o logger `httpx` é silenciado (a URL leva o token). Zip já completo na pasta não é baixado de novo, e os zips **não são apagados** (o usuário apaga; `apagar_zips=True` existe só na
+API Python). O endereço base inclui o token do compartilhamento público e é configuração, não constante: defina `RFB_CNPJ_BASE_URL`
+(terminado na pasta do compartilhamento, sem a competência; o arquivo é pedido em `<base>/<AAAA-MM>/<Arquivo>.zip`). Ele não é gravado em
+manifesto nem em mensagem de erro.
+
+| Flag | Efeito |
+|---|---|
+| `--rfb-fonte {brasilapi,receita}` | de onde vêm empresa e sócios (padrão `brasilapi`; no Makefile, `RFB_FONTE`, padrão `receita` no `ingest-nacional`) |
+| `--receita-dir <pasta>` | base dos zips; os de uma competência ficam em `<pasta>/AAAA-MM/`. Padrão: `receita/` ao lado da pasta dos brutos (`data/receita`; com `RAIO_X_RAW=/x/raw`, `/x/receita`). Fica fora de `raw/` para que o manifesto do bruto não varra gigabytes de zip |
+| `--receita-competencia AAAA-MM` | a competência pedida. Sem ela: a mais recente completa no disco ou que responder no servidor (mês atual e até 3 meses atrás); a usada vai em `relatorio["rfb"]["competencia"]` |
+| `--receita-sem-baixar` | não usa a rede: zip ausente é erro claro com o nome do arquivo |
+
+**Bruto filtrado e `--reusar-raw`.** O que foi filtrado fica em `<raw>/rfb/receita/<competencia>/{empresas,estabelecimentos,socios}.jsonl`
+com um `manifest.json` (competência, nome, tamanho e sha256 de cada zip lido, contagens, data e os CNPJs cobertos; os quatro arquivos também
+entram no manifesto geral do bruto). `Fact` não tem campo de hash, então a proveniência do bruto da Receita é esse manifesto. Com
+`--reusar-raw`, um pedido já coberto por ele é montado do disco **sem reler os zips** (e sem baixar nada); um pedido maior volta aos zips e
+passa a cobrir a união. Arquivo ilegível ou de outra versão cai na leitura dos zips.
+
+**Trocar de provedor.** `empresa` é regravada por chave (o CNPJ) e o passo apaga os `socio` antigos só dos CNPJs que o provedor devolveu (CNPJ que a Receita não tem mantém `empresa` e sócios de outra fonte), então a rodada com
+`receita` substitui o que a BrasilAPI tinha gravado. Para o provedor em massa, só a `empresa` já vinda da própria Receita deixa de ser
+pedida; a da BrasilAPI é pedida de novo. Relatório: `relatorio["rfb"]` traz `consultados` (CNPJs pedidos), `empresas`, `socios`,
+`nao_encontrados`, `competencia`, `zips_lidos` (0 se reaproveitou o filtrado), `linhas_tortas`, `reusado_do_disco` e `cnpjs_pedidos`.
+
 ## CEAP
 
 O pipeline baixa e lê **cada ano uma vez**, para qualquer número de deputados: o filtro por

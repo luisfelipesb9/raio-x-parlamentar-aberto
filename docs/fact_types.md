@@ -19,8 +19,8 @@ Mudar este arquivo = ADR.
 | doacao | id_receita | sq_candidato, doador_nome, doador_cpf_cnpj, valor, data, tipo_doador(PF/PJ/proprio/partido) | tse (B) |
 | votos_municipio | `{ano}:{sq}:{ibge}` | ano, sq_candidato, municipio_ibge, uf, votos, votos_validos_municipio | tse (B) |
 | pep | id_opensanctions | nome, [cpf], cargo, orgao, inicio, [fim] | opensanctions (B) |
-| empresa | cnpj | razao_social, situacao, cnae, [municipio_ibge] | rfb (B) |
-| socio | `{cnpj}:{nome_norm}` | cnpj, nome, cpf_cnpj (pode vir mascarado), qualificacao | rfb (B) |
+| empresa | cnpj | razao_social (None se a raiz não consta), situacao, cnae, [municipio_ibge], nome_fantasia, uf, abertura; só na fonte `receita_dados_abertos_cnpj`: municipio_nome, matriz(bool), competencia (`municipio_ibge` é sempre None nela: os arquivos trazem código TOM/SIAFI) | rfb (B): `brasilapi_cnpj` ou `receita_dados_abertos_cnpj` |
+| socio | `{cnpj}:{nome_norm}[#n]` | cnpj, nome, cpf_cnpj (CPF sempre mascarado `***NNNNNN**`, ou CNPJ se PJ), qualificacao, tipo_socio, entrada | rfb (B): as mesmas duas fontes |
 | processo | id | deputado_id, tipo, transitado_em_julgado(bool), [condenado(bool)] | (futuro) |
 
 `entity_link` (repo, dono C): origem `tipo:chave`, destino `tipo:chave`, metodo (cpf|cnpj|nome_norm), cf.
