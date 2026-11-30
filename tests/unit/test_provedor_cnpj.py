@@ -33,6 +33,7 @@ def _loja() -> Store:
 
 
 class ProvedorFalso:
+    fonte_fato = None
     def __init__(self, em_massa: bool, indisponiveis: list[str] | None = None):
         self.em_massa = em_massa
         self.pedidos: list[tuple[list[str], bool]] = []

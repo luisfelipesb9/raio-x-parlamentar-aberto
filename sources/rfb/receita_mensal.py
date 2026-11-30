@@ -27,6 +27,7 @@ inteiro, é mascarado antes de gravar.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -98,14 +99,28 @@ def _cod(codigo: str) -> str:
 
 
 def _documento_socio(tipo: str, doc: str) -> str | None:
-    """PF: CPF mascarado como veio (um CPF inteiro é mascarado aqui); PJ: CNPJ de 14 posições;
-    estrangeiro e qualquer outra coisa: None."""
+    """PF: CPF sempre no formato `***NNNNNN**` (os 6 dígitos do meio; um CPF inteiro é mascarado
+    aqui); PJ: CNPJ de 14 posições; estrangeiro e qualquer outra coisa: None."""
     s = re.sub(r"[.\-/\s]", "", doc or "")
-    if tipo == "2" and re.fullmatch(r"[\d*]{11}", s) and s.strip("*"):
-        return f"***{s[3:9]}**" if s.isdigit() else s
+    if tipo == "2" and re.fullmatch(r"[\d*]{11}", s) and s[3:9].isdigit():
+        return f"***{s[3:9]}**"  # sempre só os 6 dígitos do meio, venha mascarado ou inteiro
     if tipo == "1":
         return normalizar_cnpj(s)
     return None
+
+
+class ZipNaoPublicado(FileNotFoundError):
+    """O servidor não tem o arquivo da competência (404): ela pode estar publicada pela metade."""
+
+
+def _sem_nul(linhas: Iterable[str]) -> Iterator[str]:
+    """Linhas do csv sem BOM no início (UTF-8 lido como latin-1 vira `ï»¿`) e sem NUL."""
+    primeira = True
+    for ln in linhas:
+        if primeira:
+            ln = ln.removeprefix("\ufeff").removeprefix("\u00ef\u00bb\u00bf")
+            primeira = False
+        yield ln.replace("\x00", "") if "\x00" in ln else ln
 
 
 class ProvedorReceitaMensal:
@@ -119,7 +134,7 @@ class ProvedorReceitaMensal:
     """
 
     em_massa = True
-    fonte_fato = FONTE
+    fonte_fato: str | None = FONTE
 
     def __init__(self, diretorio: str | Path | None = None, competencia: str | None = None,
                  base_url: str | None = None, client: httpx.Client | None = None,
@@ -127,7 +142,8 @@ class ProvedorReceitaMensal:
                  particoes: Sequence[int] = tuple(range(10)), pausa: float = 2.0,
                  max_tentativas: int = 5, espera_base: float = 2.0,
                  dormir: Callable[[float], None] = time.sleep,
-                 max_linhas_tortas: int = _MAX_TORTAS, hoje: date | None = None):
+                 max_linhas_tortas: int = _MAX_TORTAS, hoje: date | None = None,
+                 log: Callable[[str], None] | None = None):
         if competencia is not None and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", competencia):
             raise ValueError(f"competência deve ser AAAA-MM, recebi {competencia!r}")
         self.diretorio = Path(diretorio) if diretorio else diretorio_padrao()
@@ -146,6 +162,11 @@ class ProvedorReceitaMensal:
         self._tortas = 0
         self._baixou = False
         self._zips: dict[str, dict[str, Any]] = {}
+        self._anteriores: dict[str, dict[str, Any]] = {}
+        self._sem_razao = 0
+        self.log = log or _log.info
+        for nome in ("httpx", "httpcore"):  # o log deles traz a URL, e a URL traz o token
+            logging.getLogger(nome).setLevel(logging.WARNING)
 
     # ---------- nomes ----------
 
@@ -168,7 +189,7 @@ class ProvedorReceitaMensal:
                 raise RuntimeError(f"{caminho.name}: esperava um csv só, achei {len(entradas)}")
             with z.open(entradas[0]) as bruto:
                 texto = io.TextIOWrapper(bruto, encoding="latin-1", newline="")
-                for cols in csv.reader(texto, delimiter=";", quotechar='"'):
+                for cols in csv.reader(_sem_nul(texto), delimiter=";", quotechar='"'):
                     if not cols:
                         continue
                     if len(cols) != esperado:
@@ -233,10 +254,12 @@ class ProvedorReceitaMensal:
             if e is None:
                 continue
             cnae = re.sub(r"\D", "", e["cnae"])
+            if not razao.get(cnpj[:8]):
+                self._sem_razao += 1
             fatos.append(Fact(
                 tipo="empresa", chave=cnpj, fonte=FONTE, id_oficial=cnpj, url=URL_FONTE,
                 atributos={
-                    "razao_social": razao.get(cnpj[:8], ""),
+                    "razao_social": razao.get(cnpj[:8]) or None,  # ausente: None, não se inventa
                     "situacao": SITUACAO.get(e["situacao"]), "cnae": cnae.zfill(7) if cnae else None,
                     "municipio_ibge": None,  # os arquivos trazem código TOM/SIAFI, não IBGE
                     "municipio_nome": e["municipio_nome"], "nome_fantasia": e["nome_fantasia"],
@@ -276,56 +299,110 @@ class ProvedorReceitaMensal:
                 "(ou passe base_url); é o WebDAV público da Receita, com o token do compartilhamento")
         return f"{self.base_url}/{competencia}/{nome}"
 
-    def _baixar_zip(self, competencia: str, nome: str, destino: Path) -> None:
-        """Baixa `nome` para `destino` (via `.part`, com retomada por Range), conferindo que o zip
-        está íntegro antes de renomear. Nenhuma mensagem leva a URL (ela contém o token)."""
+    @staticmethod
+    def _modo_de_gravacao(r: httpx.Response, inicio: int) -> tuple[str | None, int | None]:
+        """("ab" anexa ao .part | "wb" recomeça | None descarta o .part, total esperado do arquivo).
+        O Nextcloud da Receita responde 206 com o arquivo INTEIRO (`bytes 0-N/N+1`) a um `Range` com
+        início K: anexar isso corromperia o zip, então o início do Content-Range decide."""
+        if r.status_code == 206:
+            m = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+|\*)", r.headers.get("content-range", "").strip())
+            if m is None:
+                return None, None
+            total = int(m[3]) if m[3].isdigit() else None
+            if int(m[1]) == inicio:
+                return "ab", total
+            return ("wb", total) if int(m[1]) == 0 else (None, total)
+        tamanho = r.headers.get("content-length", "")
+        sem_codificacao = not r.headers.get("content-encoding")
+        return "wb", int(tamanho) if tamanho.isdigit() and sem_codificacao else None
+
+    def _baixar_zip(self, competencia: str, nome: str, destino: Path) -> str:
+        """Baixa `nome` para `destino` (via `.part`, com retomada por Range), conferindo tamanho e que o
+        zip está íntegro antes de renomear; devolve o sha256, calculado durante o download. Nenhuma
+        mensagem leva a URL (ela contém o token). O contador de falhas zera quando um ciclo avança."""
         url = self._url(competencia, nome)
         part = destino.with_name(destino.name + ".part")
         destino.parent.mkdir(parents=True, exist_ok=True)
         rotulo = f"{competencia}/{nome}"
-        for tentativa in range(1, self.max_tentativas + 1):
-            ultima = tentativa == self.max_tentativas
+        falhas = 0
+        while True:
             inicio = part.stat().st_size if part.exists() else 0
+            resposta: httpx.Response | None = None
+            motivo = None  # só preenchido se o ciclo falhou
+            progrediu = False
             try:
                 with self._http().stream(
                         "GET", url, headers={"Range": f"bytes={inicio}-"} if inicio else {}) as r:
+                    resposta = r
                     if r.status_code == 404:
-                        raise FileNotFoundError(f"{rotulo} não existe no servidor da Receita (404)")
+                        raise ZipNaoPublicado(f"{rotulo} não existe no servidor da Receita (404)")
                     if r.status_code == 416:  # o .part já tem o arquivo inteiro (ou é lixo)
                         if zipfile.is_zipfile(part):
-                            break
+                            return self._finalizar(part, destino, None)
                         part.unlink(missing_ok=True)
-                        continue
-                    if r.status_code == 429 or r.status_code >= 500:
-                        if ultima:
-                            raise RuntimeError(f"{rotulo}: servidor da Receita respondeu "
-                                               f"{r.status_code} em {tentativa} tentativas")
-                        self._dormir(self._espera(r, tentativa))
-                        continue
-                    if r.status_code >= 400:
+                        motivo = "416 sobre um .part que não é zip"
+                    elif r.status_code == 429 or r.status_code >= 500:
+                        motivo = f"HTTP {r.status_code}"
+                    elif r.status_code >= 400:
                         raise RuntimeError(f"{rotulo}: servidor da Receita respondeu {r.status_code}")
-                    retomou = inicio > 0 and r.status_code == 206
-                    with part.open("ab" if retomou else "wb") as f:
-                        for pedaco in r.iter_bytes():
-                            f.write(pedaco)
+                    else:
+                        modo, total = self._modo_de_gravacao(r, inicio)
+                        if modo is None:
+                            part.unlink(missing_ok=True)
+                            motivo = "Content-Range que não bate com o que já foi baixado"
+                        else:
+                            h = hashlib.sha256()
+                            if modo == "ab":
+                                with part.open("rb") as antigo:
+                                    while pedaco := antigo.read(1 << 20):
+                                        h.update(pedaco)
+                            with part.open(modo) as f:
+                                for pedaco in r.iter_bytes():
+                                    f.write(pedaco)
+                                    h.update(pedaco)
+                            tamanho = part.stat().st_size
+                            progrediu = tamanho > inicio  # recomeçar do zero e chegar ao mesmo ponto não é avanço
+                            if total is not None and tamanho < total:
+                                motivo = f"veio {tamanho} de {total} bytes"
+                            elif total is not None and tamanho > total:
+                                part.unlink(missing_ok=True)
+                                motivo, progrediu = f"veio {tamanho} bytes, esperava {total}", False
+                            elif zipfile.is_zipfile(part):
+                                return self._finalizar(part, destino, h.hexdigest())
+                            else:
+                                part.unlink(missing_ok=True)  # inteiro e não é zip: recomeça do zero
+                                motivo, progrediu = "o arquivo recebido não é um zip", False
             except httpx.TransportError as e:
-                if ultima:
-                    raise RuntimeError(f"{rotulo}: sem resposta do servidor da Receita em "
-                                       f"{tentativa} tentativas ({type(e).__name__})") from None
-                self._dormir(self._espera(None, tentativa))
-                continue
-            if zipfile.is_zipfile(part):
-                break
-            part.unlink(missing_ok=True)  # baixou inteiro e não é zip: recomeça do zero
-            if ultima:
-                raise RuntimeError(f"zip da Receita corrompido ou incompleto: {rotulo} "
-                                   "(o servidor entregou algo que não é um zip)")
-            self._dormir(self._espera(None, tentativa))
-        else:
-            raise RuntimeError(f"{rotulo}: não consegui baixar em {self.max_tentativas} tentativas")
-        os.replace(part, destino)
+                motivo = f"sem resposta ({type(e).__name__})"
+                progrediu = part.exists() and part.stat().st_size > inicio
+            falhas = 1 if progrediu else falhas + 1
+            if falhas >= self.max_tentativas:
+                if "não é um zip" in motivo:
+                    raise RuntimeError(f"zip da Receita corrompido ou incompleto: {rotulo} ({motivo})")
+                raise RuntimeError(f"{rotulo}: não consegui baixar em {falhas} tentativas ({motivo})")
+            self._dormir(self._espera(resposta if (resposta is not None and resposta.status_code in (
+                429, 503)) else None, falhas))
 
-    def _garantir_zip(self, competencia: str, nome: str) -> Path:
+    @staticmethod
+    def _finalizar(part: Path, destino: Path, sha: str | None) -> str:
+        sha = sha or manifesto_bruto.sha256_arquivo(part)
+        os.replace(part, destino)
+        return sha
+
+    def _anotar_zip(self, caminho: Path, sha: str | None = None) -> None:
+        """Registra nome, tamanho, mtime e sha256 do zip. Sem `sha` (zip que já estava no disco), reaproveita
+        o do manifesto anterior se tamanho e mtime não mudaram; senão calcula."""
+        st = caminho.stat()
+        if sha is None:
+            ant = self._anteriores.get(caminho.name, {})
+            if ant.get("bytes") == st.st_size and ant.get("mtime_ns") == st.st_mtime_ns:
+                sha = ant["sha256"]
+            else:
+                sha = manifesto_bruto.sha256_arquivo(caminho)
+        self._zips[caminho.name] = {"arquivo": caminho.name, "bytes": st.st_size,
+                                    "mtime_ns": st.st_mtime_ns, "sha256": sha}
+
+    def _garantir_zip(self, competencia: str, nome: str, n: int = 0, de: int = 0) -> Path:
         """Caminho do zip íntegro: o do diretório, se completo; senão baixa (se permitido)."""
         destino = self._pasta_zips(competencia) / nome
         if destino.is_file():
@@ -341,18 +418,11 @@ class ProvedorReceitaMensal:
                 f"coloque o arquivo em {destino.parent})")
         if self._baixou:
             self._dormir(self.pausa)  # servidor lento e instável: não martelar
-        self._log_baixando(competencia, nome)
-        self._baixar_zip(competencia, nome, destino)
+        self.log(f"    receita: baixando {competencia}/{nome} ({n}/{de})")
+        sha = self._baixar_zip(competencia, nome, destino)
         self._baixou = True
-        self._anotar_zip(destino)
+        self._anotar_zip(destino, sha)
         return destino
-
-    def _anotar_zip(self, caminho: Path) -> None:
-        self._zips[caminho.name] = {"arquivo": caminho.name, "bytes": caminho.stat().st_size,
-                                    "sha256": manifesto_bruto.sha256_arquivo(caminho)}
-
-    def _log_baixando(self, competencia: str, nome: str) -> None:
-        _log.info("receita: baixando %s/%s", competencia, nome)
 
     def _completa_no_disco(self, competencia: str) -> bool:
         pasta = self._pasta_zips(competencia)
@@ -367,53 +437,67 @@ class ProvedorReceitaMensal:
         except httpx.TransportError:
             return False
 
-    def _resolver_competencia(self) -> str:
+    def _candidatas(self) -> Iterator[str]:
+        """Competências a tentar, da preferida à menos: a pedida; ou as completas no disco (sem rede)
+        e depois as que respondem no servidor. É gerador para só sondar a rede se for preciso."""
         if self.competencia:
-            return self.competencia
-        candidatas = _competencias_recentes(self.hoje)
-        for c in candidatas:  # o que já está completo no disco vale sem rede
+            yield self.competencia
+            return
+        recentes = _competencias_recentes(self.hoje)
+        dadas: list[str] = []
+        for c in recentes:
             if self._completa_no_disco(c):
-                return c
+                dadas.append(c)
+                yield c
         if not self.baixar:
-            existentes = [c for c in candidatas if self._pasta_zips(c).is_dir()]
-            if existentes:
-                return existentes[0]  # o erro de zip ausente diz qual falta
-            raise FileNotFoundError(
-                f"nenhuma competência de {', '.join(candidatas)} em {self.diretorio} e a rede "
-                "está desligada (--receita-sem-baixar)")
-        for c in candidatas:
-            if self._responde(c):
-                return c
-        raise RuntimeError("nenhuma competência respondeu no servidor da Receita (tentei "
-                           f"{', '.join(candidatas)}); informe --receita-competencia AAAA-MM")
+            if (ex := [c for c in recentes if c not in dadas and self._pasta_zips(c).is_dir()]):
+                yield ex[0]  # o erro de zip ausente diz qual falta
+            return
+        for c in recentes:
+            if c not in dadas and self._responde(c):
+                yield c
 
-    # ---------- buscar ----------
-
-    def _pedidos(self, cnpjs: Iterable[str]) -> list[str]:
-        vistos: dict[str, None] = {}
-        for c in cnpjs:
-            if (n := normalizar_cnpj(c)) is not None:
-                vistos[n] = None
-        return list(vistos)
+    def verificar_pre_requisitos(self, reusar_raw: bool = False) -> None:
+        """Falha cedo (antes de coletar qualquer fonte): com download ligado, sem `RFB_CNPJ_BASE_URL`
+        e sem zips completos (nem filtrado reaproveitável com `reusar_raw`) não há como obter os dados."""
+        if not self.baixar or self.base_url:
+            return
+        competencias = [self.competencia] if self.competencia else _competencias_recentes(self.hoje)
+        if any(self._completa_no_disco(c) for c in competencias):
+            return
+        if reusar_raw and any((self._pasta_raw(c) / "manifest.json").is_file() for c in competencias):
+            return
+        raise RuntimeError(
+            f"--rfb-fonte receita: defina {VAR_BASE_URL} (endereço do WebDAV público da Receita) ou "
+            f"coloque os zips completos em {self.diretorio}/<AAAA-MM>/ (ou use --receita-sem-baixar com "
+            "eles); sem isso não há de onde ler os dados, e a rodada falharia só no passo da Receita")
 
     # ---------- bruto filtrado (JSON Lines + manifesto) ----------
 
     def _pasta_raw(self, competencia: str) -> Path:
         return self.raw_dir / "rfb" / "receita" / competencia
 
+    def _manifesto(self, competencia: str) -> dict[str, Any] | None:
+        try:
+            m = json.loads((self._pasta_raw(competencia) / "manifest.json").read_text("utf-8"))
+            ok = (m["competencia"] == competencia and m["versao"] == _VERSAO_RAW
+                  and m["particoes"] == list(self.particoes) and isinstance(m["cnpjs_pedidos"], list))
+            return m if ok else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
     def _ler_filtrado(self, competencia: str, pedidos: set[str]) -> dict[str, Any] | None:
-        """O filtrado gravado de `competencia`, se existir, estiver íntegro e cobrir `pedidos`;
-        senão None (ausente, ilegível ou de um conjunto menor)."""
+        """O filtrado gravado de `competencia`, se existir, estiver íntegro, for do mesmo conjunto de
+        partições e cobrir `pedidos`; senão None."""
+        m = self._manifesto(competencia)
+        if m is None or not pedidos <= set(m["cnpjs_pedidos"]):
+            return None
         pasta = self._pasta_raw(competencia)
         try:
-            m = json.loads((pasta / "manifest.json").read_text(encoding="utf-8"))
-            if (m["competencia"] != competencia or m["versao"] != _VERSAO_RAW
-                    or not pedidos <= set(m["cnpjs_pedidos"])):
-                return None
             return {k: [json.loads(ln) for ln in
                         (pasta / f"{k}.jsonl").read_text(encoding="utf-8").splitlines()]
                     for k in _TABELAS}
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError):
             return None
 
     def _gravar_filtrado(self, competencia: str, dados: dict[str, Any], pedidos: set[str]) -> None:
@@ -422,8 +506,8 @@ class ProvedorReceitaMensal:
         for k in _TABELAS:
             tmp = pasta / f"{k}.jsonl.tmp"
             with tmp.open("w", encoding="utf-8") as f:
-                for linha in dados[k]:
-                    f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+                for ln in dados[k]:
+                    f.write(json.dumps(ln, ensure_ascii=False) + "\n")
             os.replace(tmp, pasta / f"{k}.jsonl")
         corpo = {
             "versao": _VERSAO_RAW, "competencia": competencia,
@@ -439,29 +523,27 @@ class ProvedorReceitaMensal:
 
     # ---------- buscar ----------
 
-    def _pedidos(self, cnpjs: Iterable[str]) -> list[str]:
-        vistos: dict[str, None] = {}
-        for c in cnpjs:
-            if (n := normalizar_cnpj(c)) is not None:
-                vistos[n] = None
-        return list(vistos)
-
     def _resultado(self, dados: dict[str, Any], pedidos: list[str], competencia: str,
                    zips_lidos: int, do_disco: bool) -> ResultadoCnpj:
+        self._sem_razao = 0
         fatos = self._fatos(dados, pedidos, competencia)
         achados = {f.chave for f in fatos if f.tipo == "empresa"}
         return ResultadoCnpj(
             fatos=fatos, nao_encontrados=[c for c in pedidos if c not in achados],
             relatorio={"competencia": competencia, "cnpjs_pedidos": len(pedidos),
                        "zips_lidos": zips_lidos, "linhas_tortas": self._tortas,
-                       "reusado_do_disco": do_disco})
+                       "empresas_sem_razao_social": self._sem_razao, "reusado_do_disco": do_disco})
 
     def buscar(self, cnpjs: Sequence[str], reusar_raw: bool) -> ResultadoCnpj:
         """`empresa` e `socio` dos CNPJs (14 posições, numérico ou alfanumérico, com ou sem
         máscara; inválido de forma é ignorado). Com `reusar_raw`, um filtrado já gravado que cobre
         o pedido é usado sem tocar nos zips; senão lê os zips (baixando o que faltar) e grava o
-        filtrado da união do que já estava coberto com o pedido."""
-        pedidos = self._pedidos(cnpjs)
+        filtrado da união do que já estava coberto com o pedido.
+
+        Competência não pedida e publicada pela metade (404 num arquivo): como todos os zips são
+        garantidos ANTES de ler qualquer um, recua para o mês anterior sem ter lido nada. Com a
+        competência pedida, é erro claro."""
+        pedidos = list(dict.fromkeys(n for c in cnpjs if (n := normalizar_cnpj(c)) is not None))
         conjunto = set(pedidos)
         self._tortas = 0
         self._baixou = False
@@ -471,25 +553,35 @@ class ProvedorReceitaMensal:
                 if (dados := self._ler_filtrado(c, conjunto)) is not None:
                     self.competencia_usada = c
                     return self._resultado(dados, pedidos, c, 0, True)
-        competencia = self._resolver_competencia()
+        nomes = self._nomes_zip()
+        competencia = None
+        for c in self._candidatas():
+            self._anteriores = {z["arquivo"]: z for z in (self._manifesto(c) or {}).get("zips", [])}
+            try:
+                for n, nome in enumerate(nomes, 1):
+                    self._garantir_zip(c, nome, n, len(nomes))
+            except ZipNaoPublicado:
+                if self.competencia:
+                    raise
+                self.log(f"    receita: {c} está publicada pela metade; recuando para o mês anterior")
+                self._zips, self._baixou = {}, False
+                continue
+            competencia = c
+            break
+        if competencia is None:
+            tentadas = ", ".join(_competencias_recentes(self.hoje))
+            if not self.baixar:
+                raise FileNotFoundError(f"nenhuma competência de {tentadas} em {self.diretorio} e a "
+                                        "rede está desligada (--receita-sem-baixar)")
+            raise RuntimeError("nenhuma competência respondeu completa no servidor da Receita (tentei "
+                               f"{tentadas}); informe --receita-competencia AAAA-MM")
         self.competencia_usada = competencia
         pasta = self._pasta_zips(competencia)
-        for nome in self._nomes_zip():
-            self._garantir_zip(competencia, nome)
-        antes = self._cobertura_gravada(competencia)
-        todos = conjunto | antes
+        todos = conjunto | set((self._manifesto(competencia) or {}).get("cnpjs_pedidos", []))
+        self.log(f"    receita: lendo {len(nomes)} zips de {competencia} para {len(todos)} CNPJs")
         dados = self._filtrar(pasta, todos, {c[:8] for c in todos})
         self._gravar_filtrado(competencia, dados, todos)
         if self.apagar_zips:
-            for nome in self._nomes_zip():
+            for nome in nomes:
                 (pasta / nome).unlink(missing_ok=True)
-        return self._resultado(dados, pedidos, competencia, len(self._nomes_zip()), False)
-
-    def _cobertura_gravada(self, competencia: str) -> set[str]:
-        """CNPJs que o filtrado gravado desta competência já cobre (vazio se não há ou é ilegível)."""
-        try:
-            m = json.loads((self._pasta_raw(competencia) / "manifest.json").read_text("utf-8"))
-            return {c for c in m["cnpjs_pedidos"] if normalizar_cnpj(c)} \
-                if m["competencia"] == competencia else set()
-        except (OSError, ValueError, KeyError, TypeError):
-            return set()
+        return self._resultado(dados, pedidos, competencia, len(nomes), False)
