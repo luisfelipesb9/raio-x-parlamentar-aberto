@@ -191,3 +191,16 @@ def test_varredura_de_derivados_ignora_so_ids_publicos_e_valor_cru():
     # o mesmo número, se NÃO é o SQ de uma candidatura do banco, é acusado
     assert tem_cpf_derivado(f"candidatura:{sq}")
     assert tem_cpf_derivado(f"candidatura:{sq}", {outro})
+
+
+def test_varredura_ignora_hash_hexadecimal_de_id_de_no_mas_nao_cpf_de_verdade():
+    from ingest.varredura import tem_cpf_derivado
+    onze = cpf("761357846")  # 11 dígitos que fecham como CPF, como no fim de um hash por coincidência
+    assert dv_ok(onze)
+    hash12 = "f" + onze  # 12 caracteres hexadecimais, com letra
+    assert not tem_cpf_derivado(f"pessoa:socio:11222333000181:{hash12}")
+    assert not tem_cpf_derivado(f'{{"id":"pessoa:socio:11222333000181:{hash12}"}}')
+    # CPF solto no mesmo lugar (sem letra) continua acusado, assim como depois de outro separador
+    assert tem_cpf_derivado(f"pessoa:socio:11222333000181:{onze}")
+    assert tem_cpf_derivado(f"socio {onze}")
+    assert tem_cpf_derivado(f"pessoa:{CPF}")
