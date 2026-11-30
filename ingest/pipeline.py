@@ -89,7 +89,7 @@ class ProvedorCnpj(Protocol):
 
     `em_massa=False`: consulta um CNPJ por vez em serviço de terceiros (BrasilAPI); o pipeline
     entrega só os `--limite-rfb` CNPJs de maior valor. `em_massa=True`: aguenta o conjunto inteiro
-    (ex.: um futuro provedor que varre o arquivo mensal filtrado da Receita em streaming); o
+    (`ProvedorReceitaMensal`, que varre em streaming os arquivos mensais da Receita); o
     pipeline entrega todos e o limite não vale. `--limite-rfb 0` desliga a Receita em ambos.
     Para plugar um provedor novo: implemente `buscar` e passe `Pipeline(provedor_rfb=...)`.
     """
