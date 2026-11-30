@@ -103,11 +103,11 @@ mascarado como a Receita entrega, CNPJ se o sócio é PJ, `None` se estrangeiro)
 e `entrada`. O quadro societário é da raiz do CNPJ: cada estabelecimento pedido recebe os sócios. `fonte = receita_dados_abertos_cnpj`,
 `id_oficial` = CNPJ, `url` = a página oficial dos dados abertos do CNPJ. **Nunca** se grava endereço, telefone, e-mail, faixa etária nem
 CPF e nome do representante legal (minimização, LGPD). CNPJ pedido que não consta nos arquivos vai para `nao_encontrados` no relatório (sem
-fato e sem erro). Linha com número de colunas errado é contada e ignorada (`linhas_tortas`); passando de mil, a rodada aborta.
+fato e sem erro). Linha com número de colunas errado é contada e ignorada (`linhas_tortas`); passando de mil, a rodada aborta. Estabelecimento sem a raiz em `Empresas*.zip` vira `empresa` com `razao_social = None` (não se inventa), contada em `empresas_sem_razao_social`. O CPF de sócio sai sempre como `***NNNNNN**`.
 
 **Download.** O servidor da Receita é lento e instável, então é sequencial (nunca em paralelo), com pausa entre arquivos, retomada por
 `Range` a partir do `.part`, retry com espera exponencial (respeita `Retry-After`) e conferência de que o zip está íntegro antes de
-renomear. Zip já completo na pasta não é baixado de novo, e os zips **não são apagados** (o usuário apaga; `apagar_zips=True` existe só na
+renomear. A retomada confere o `Content-Range` (o Nextcloud da Receita responde 206 com o arquivo inteiro a um `Range` com início K: nesse caso o `.part` recomeça do zero), o tamanho final e a integridade do zip antes de renomear; o contador de tentativas zera quando um ciclo avança, e o sha256 sai do próprio download (zip já no disco reaproveita o do manifesto se tamanho e mtime não mudaram). A competência não pedida e publicada pela metade (404 num arquivo) recua para o mês anterior, pois todos os zips são garantidos antes de ler qualquer um. Sem `RFB_CNPJ_BASE_URL` e sem zips completos, o `Pipeline` falha na construção, antes de coletar qualquer fonte. O log de progresso vai pelo `log` do pipeline e o logger `httpx` é silenciado (a URL leva o token). Zip já completo na pasta não é baixado de novo, e os zips **não são apagados** (o usuário apaga; `apagar_zips=True` existe só na
 API Python). O endereço base inclui o token do compartilhamento público e é configuração, não constante: defina `RFB_CNPJ_BASE_URL`
 (terminado na pasta do compartilhamento, sem a competência; o arquivo é pedido em `<base>/<AAAA-MM>/<Arquivo>.zip`). Ele não é gravado em
 manifesto nem em mensagem de erro.
@@ -125,7 +125,7 @@ entram no manifesto geral do bruto). `Fact` não tem campo de hash, então a pro
 `--reusar-raw`, um pedido já coberto por ele é montado do disco **sem reler os zips** (e sem baixar nada); um pedido maior volta aos zips e
 passa a cobrir a união. Arquivo ilegível ou de outra versão cai na leitura dos zips.
 
-**Trocar de provedor.** `empresa` é regravada por chave (o CNPJ) e o passo apaga os `socio` antigos dos mesmos CNPJs, então a rodada com
+**Trocar de provedor.** `empresa` é regravada por chave (o CNPJ) e o passo apaga os `socio` antigos só dos CNPJs que o provedor devolveu (CNPJ que a Receita não tem mantém `empresa` e sócios de outra fonte), então a rodada com
 `receita` substitui o que a BrasilAPI tinha gravado. Para o provedor em massa, só a `empresa` já vinda da própria Receita deixa de ser
 pedida; a da BrasilAPI é pedida de novo. Relatório: `relatorio["rfb"]` traz `consultados` (CNPJs pedidos), `empresas`, `socios`,
 `nao_encontrados`, `competencia`, `zips_lidos` (0 se reaproveitou o filtrado), `linhas_tortas`, `reusado_do_disco` e `cnpjs_pedidos`.

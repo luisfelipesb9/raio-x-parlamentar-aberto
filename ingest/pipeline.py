@@ -95,6 +95,9 @@ class ProvedorCnpj(Protocol):
     """
 
     em_massa: bool
+    # `Fact.fonte` dos fatos que o provedor produz (None se não se aplica): o pipeline só dá por
+    # "já gravada" a `empresa` dessa fonte, e a de outro provedor é pedida de novo e substituída
+    fonte_fato: str | None
 
     def buscar(self, cnpjs: Sequence[str], reusar_raw: bool) -> ResultadoCnpj: ...
 
@@ -103,6 +106,7 @@ class ProvedorBrasilApi:
     """Padrão: a fonte `rfb` do registro (BrasilAPI, uma consulta por CNPJ, com pausa e retry)."""
 
     em_massa = False
+    fonte_fato = None
 
     def __init__(self, fonte: Any):
         self.fonte = fonte
@@ -163,6 +167,16 @@ class Pipeline:
     universo: set[str] = field(default_factory=set)
     relatorio: dict[str, Any] = field(default_factory=dict)
     salt: str | None = None
+    _provedor: ProvedorCnpj | None = field(default=None, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        # falha cedo: sem como obter os dados da Receita, a rodada só quebraria no fim, depois de
+        # coletar todas as outras fontes
+        o = self.opcoes
+        if o.rfb_fonte == "receita" and "rfb" in o.fontes and o.limite_rfb > 0:
+            provedor = self._provedor_rfb()
+            if isinstance(provedor, ProvedorReceitaMensal):
+                provedor.verificar_pre_requisitos(o.reusar_raw)
 
     # ----- orquestração -----
 
@@ -531,11 +545,15 @@ class Pipeline:
     def _provedor_rfb(self) -> ProvedorCnpj:
         if self.provedor_rfb is not None:
             return self.provedor_rfb
-        o = self.opcoes
-        if o.rfb_fonte == "receita":
-            return ProvedorReceitaMensal(o.receita_dir or diretorio_padrao(),
-                                         competencia=o.receita_competencia, baixar=o.receita_baixar)
-        return ProvedorBrasilApi(self.registry["rfb"]())
+        if self._provedor is None:
+            o = self.opcoes
+            if o.rfb_fonte == "receita":
+                self._provedor = ProvedorReceitaMensal(
+                    o.receita_dir or diretorio_padrao(), competencia=o.receita_competencia,
+                    baixar=o.receita_baixar, log=self.log)
+            else:
+                self._provedor = ProvedorBrasilApi(self.registry["rfb"]())
+        return self._provedor
 
     def _passo_rfb(self) -> None:
         o = self.opcoes
@@ -544,15 +562,20 @@ class Pipeline:
             return
         provedor = self._provedor_rfb()
         cnpjs = self._cnpjs_para_rfb(None if provedor.em_massa else o.limite_rfb,
-                                     getattr(provedor, "fonte_fato", None))
+                                     provedor.fonte_fato)
         if not cnpjs:
             self.relatorio["rfb"] = {"consultados": 0}
             return
         res = provedor.buscar(cnpjs, o.reusar_raw)
         fatos = res.fatos
-        # `socio` antigo (de outro provedor ou de uma rodada anterior) sai; `empresa` é regravada por
-        # chave (o CNPJ), então a do provedor anterior é substituída
-        self.store.delete_facts("socio", onde={"cnpj": cnpjs})
+        # `socio` antigo (de outro provedor ou de uma rodada anterior) sai só do CNPJ que o provedor
+        # devolveu (a `empresa` é regravada por chave, então a do provedor anterior é substituída). CNPJ que
+        # ele não devolveu mantém o que tinha, salvo se esse dado já era da própria fonte (rodada repetida).
+        antigas = {e.chave: e.fonte for e in self.store.facts_by_tipo("empresa")}
+        voltaram = {f.id_oficial for f in fatos}
+        limpar = [c for c in cnpjs if c in voltaram
+                  or (provedor.fonte_fato and antigas.get(c) == provedor.fonte_fato)]
+        self.store.delete_facts("socio", onde={"cnpj": limpar})
         self._gravar(fatos)
         if res.indisponiveis:
             self.log(f"    ATENÇÃO: {len(res.indisponiveis)} CNPJ(s) sem dados da Receita "

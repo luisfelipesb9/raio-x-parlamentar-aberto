@@ -130,3 +130,39 @@ def test_sem_receita_dir_o_padrao_fica_ao_lado_da_pasta_dos_brutos(tmp_path, mon
     from sources.rfb.receita_mensal import diretorio_padrao
     monkeypatch.setenv("RAIO_X_RAW", str(tmp_path / "dados" / "raw"))
     assert diretorio_padrao() == tmp_path / "dados" / "receita"
+
+
+def test_nao_encontrado_na_receita_mantem_os_socios_de_outra_fonte(tmp_path, monkeypatch):
+    """C é pedido (empresa da BrasilAPI vem de outra fonte), a Receita não o tem: nada é apagado."""
+    _zips(tmp_path)
+    store = _loja()
+    store.upsert_facts([
+        _fato("empresa", C, fonte="brasilapi_cnpj", razao_social="ALFA LTDA"),
+        _fato("socio", f"{C}:SOCIO ALFA", fonte="brasilapi_cnpj", cnpj=C, nome="SOCIO ALFA"),
+    ])
+    store, _, _ = _rodar(tmp_path, monkeypatch, store=store)
+    assert [f.fonte for f in store.facts_by_tipo("empresa") if f.chave == C] == ["brasilapi_cnpj"]
+    assert any(f.atributos["cnpj"] == C for f in store.facts_by_tipo("socio"))
+
+
+def test_construir_o_pipeline_sem_endereco_nem_zips_falha_antes_de_coletar(tmp_path, monkeypatch):
+    monkeypatch.delenv("RFB_CNPJ_BASE_URL", raising=False)
+    monkeypatch.setenv("RAIO_X_RAW", str(tmp_path / "raw"))
+    op = Opcoes(fontes=("camara", "rfb"), rfb_fonte="receita", receita_dir=str(tmp_path / "vazio"))
+    with pytest.raises(RuntimeError, match="RFB_CNPJ_BASE_URL"):
+        Pipeline(_loja(), op, log=lambda _: None)
+
+
+def test_com_endereco_ou_zips_completos_ou_sem_receita_construir_passa(tmp_path, monkeypatch):
+    monkeypatch.delenv("RFB_CNPJ_BASE_URL", raising=False)
+    monkeypatch.setenv("RAIO_X_RAW", str(tmp_path / "raw"))
+    base = {"rfb_fonte": "receita", "receita_dir": str(tmp_path / "receita"),
+            "receita_competencia": COMPETENCIA}
+    Pipeline(_loja(), Opcoes(fontes=("camara",), **base), log=lambda _: None)  # sem rfb nas fontes
+    Pipeline(_loja(), Opcoes(fontes=("rfb",), limite_rfb=0, **base), log=lambda _: None)  # desligada
+    Pipeline(_loja(), Opcoes(fontes=("rfb",), receita_baixar=False, **base), log=lambda _: None)
+    monkeypatch.setenv("RFB_CNPJ_BASE_URL", "https://x.test/T")
+    Pipeline(_loja(), Opcoes(fontes=("rfb",), **base), log=lambda _: None)
+    monkeypatch.delenv("RFB_CNPJ_BASE_URL")
+    _zips(tmp_path)
+    Pipeline(_loja(), Opcoes(fontes=("rfb",), **base), log=lambda _: None)  # zips completos no disco
