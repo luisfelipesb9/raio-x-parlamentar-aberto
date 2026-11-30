@@ -1,6 +1,6 @@
 # Raio-X Parlamentar
 
-**Veja no ar:** [raio-x-parlamentar.vercel.app](https://raio-x-parlamentar.vercel.app) (20 deputados de Minas Gerais; API em [raio-x-parlamentar-api.vercel.app](https://raio-x-parlamentar-api.vercel.app/docs)).
+**Veja no ar:** [raio-x-parlamentar.vercel.app](https://raio-x-parlamentar.vercel.app) (513 deputados em exercício; API em [raio-x-parlamentar-api.vercel.app](https://raio-x-parlamentar-api.vercel.app/docs)).
 
 Tudo o que é público sobre um deputado federal (votos, projetos, gastos, emendas, financiamento,
 empresas e sanções) explicado em linguagem simples, com cada conclusão mostrando **como** foi obtida
@@ -59,7 +59,7 @@ cd web && pnpm install && pnpm dev   # site em http://localhost:3000
 ```
 `make dev-demo` já define o sal e o banco da demonstração. Para rodar a API sobre outro banco (por exemplo o da
 amostra real), use `make dev` com `RAIO_X_ID_SALT` e `RAIO_X_DB` definidos: sem o sal a API não sobe.
-Com dados reais (precisa de internet): `make sample` ingere 20 deputados de MG e roda o motor.
+Com dados reais (precisa de internet): `make sample` ingere uma amostra de 20 deputados de MG e roda o motor.
 Todos os comandos estão em [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentação
@@ -81,8 +81,9 @@ documento [DATA_LICENSES.md](DATA_LICENSES.md) lista cada fonte, a atribuição 
 
 ## Limitações
 - Os fatores de certeza e os limiares das regras são escolhas do especialista, **não calibradas** com dados rotulados.
-- A amostra é pequena: 20 deputados de Minas Gerais, não os 513.
-- A janela de votações é curta (fev–mar/2025), então o governismo é um retrato parcial.
+- A base cobre os 513 deputados em exercício, mas só com votos de 2025 e a eleição de 2022; a cota (CEAP) vai de 2023 a 2025.
+- A Receita Federal (empresas e sócios) não foi ingerida: R06, R06b e R09 não geram achado nesta base, e isso não significa que não haja vínculo.
+- Os votos são só de 2025, então o governismo é um retrato parcial do mandato.
 - A validação com leigos não foi feita e a comparação externa é parcial (ver [HANDOFF](docs/HANDOFF.md)).
 
 English summary: [README.en.md](README.en.md).
