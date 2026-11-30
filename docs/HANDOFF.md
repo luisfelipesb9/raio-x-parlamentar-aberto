@@ -98,7 +98,7 @@ arquivos da árvore como estáticos (código-fonte baixável) e não monta as ro
    outro `.duckdb` na árvore).
 3. API (raiz): `vercel link`; envs `RAIO_X_DB=data/sample/raio_x_publico.duckdb`, `RAIO_X_ID_SALT`,
    `RAIO_X_CORS_ORIGINS=<url do web>`. `vercel deploy --dry --json` deve listar a base e nenhum outro arquivo de
-   `data/`. No primeiro deploy do projeto, `vercel deploy --prod` (só pode ser de produção). **Nas atualizações**,
+   `data/`. No primeiro deploy do projeto, `vercel deploy --prod` (só pode ser de produção). **A API nunca é publicada pelo git:** o `vercel.json` da raiz desliga os deploys por push (`git.deploymentEnabled: false`), porque o git não carrega `data/` e um deploy a cada merge deixaria a API sem banco (`/saude` em `degradado`, `banco: ausente`). Só a CLI, a partir de uma pasta limpa com a base pública. **Nas atualizações**,
    `vercel deploy` (preview, abre logado na Vercel), conferir `/saude` e só então `vercel deploy --prod`.
 4. Web (`cd web`): `vercel link`; envs `NEXT_PUBLIC_API_URL=<url da API>` e `NEXT_PUBLIC_SITE_URL=<url do site>`;
    `vercel deploy --prod`. Se a URL do site só for conhecida agora, grave-a em `RAIO_X_CORS_ORIGINS` e republique a API.
