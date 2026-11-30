@@ -62,6 +62,13 @@ _TABELAS = ("empresas", "estabelecimentos", "socios")
 _log = logging.getLogger(__name__)
 
 
+def diretorio_padrao() -> Path:
+    """Base padrão dos zips: `receita/` ao lado da pasta dos brutos (`$RAIO_X_RAW` ou data/raw, ou
+    seja, `data/receita`). Fica fora de `raw/` de propósito: são gigabytes que o manifesto do bruto
+    (hash de tudo sob `raw/<fonte>/`) não deve varrer."""
+    return manifesto_bruto.raw_dir_padrao().parent / "receita"
+
+
 def _competencias_recentes(hoje: date, n: int = 4) -> list[str]:
     """AAAA-MM do mês de `hoje` e dos `n-1` anteriores, do mais recente ao mais antigo."""
     ano, mes = hoje.year, hoje.month
@@ -114,7 +121,7 @@ class ProvedorReceitaMensal:
     em_massa = True
     fonte_fato = FONTE
 
-    def __init__(self, diretorio: str | Path, competencia: str | None = None,
+    def __init__(self, diretorio: str | Path | None = None, competencia: str | None = None,
                  base_url: str | None = None, client: httpx.Client | None = None,
                  baixar: bool = True, apagar_zips: bool = False, raw_dir: str | Path | None = None,
                  particoes: Sequence[int] = tuple(range(10)), pausa: float = 2.0,
@@ -123,7 +130,7 @@ class ProvedorReceitaMensal:
                  max_linhas_tortas: int = _MAX_TORTAS, hoje: date | None = None):
         if competencia is not None and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", competencia):
             raise ValueError(f"competência deve ser AAAA-MM, recebi {competencia!r}")
-        self.diretorio = Path(diretorio)
+        self.diretorio = Path(diretorio) if diretorio else diretorio_padrao()
         self.competencia = competencia
         self.base_url = (base_url or os.environ.get(VAR_BASE_URL) or "").rstrip("/") or None
         self.client = client
