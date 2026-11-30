@@ -73,7 +73,7 @@ describe("datasetLd", () => {
     const d = ciclo(datasetLd());
     expect(d["@type"]).toBe("Dataset");
     const fontes = d.isBasedOn as Array<{ "@type": string; name: string; url: string }>;
-    expect(fontes).toHaveLength(5);
+    expect(fontes).toHaveLength(6);
     for (const f of fontes) {
       expect(f["@type"]).toBe("CreativeWork");
       expect(f.name.length).toBeGreaterThan(2);
@@ -84,7 +84,8 @@ describe("datasetLd", () => {
     expect(urls).toContain("dadosabertos.tse.jus.br");
     expect(urls).toContain("portaldatransparencia.gov.br");
     expect(urls).toContain("opensanctions.org/datasets/br_pep");
-    // Receita Federal hoje vem pela BrasilAPI (/fontes mostra "Receita Federal (via BrasilAPI)")
+    // Receita Federal: leitura direta dos dados abertos e, separadamente, a BrasilAPI da amostra anterior
+    expect(fontes.find((f) => f.url.includes("gov.br/receitafederal"))?.name).not.toMatch(/BrasilAPI/);
     expect(fontes.find((f) => f.url.includes("brasilapi.com.br"))?.name).toMatch(/Receita Federal.*BrasilAPI/);
   });
 

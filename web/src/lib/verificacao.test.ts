@@ -47,6 +47,7 @@ describe("periodoColeta", () => {
 describe("rotuloFonte", () => {
   it("troca o id técnico por um nome que a pessoa reconhece", () => {
     expect(rotuloFonte("camara_ceap")).toMatch(/cota parlamentar/i);
+    expect(rotuloFonte("receita_dados_abertos_cnpj")).toBe("Receita Federal, dados abertos do CNPJ");
     expect(rotuloFonte("tse_prestacao_contas")).toMatch(/doa/i);
   });
 
