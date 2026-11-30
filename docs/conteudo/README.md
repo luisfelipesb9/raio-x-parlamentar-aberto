@@ -26,7 +26,7 @@ slug: metodo
 titulo: "..."
 descricao: "..."
 resposta: "..."
-atualizado: 2026-11-26
+atualizado: 2026-11-30
 ---
 ```
 

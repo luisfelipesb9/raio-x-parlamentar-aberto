@@ -3,12 +3,12 @@ slug: para-estudantes
 titulo: "Sistema especialista aberto para estudar: o Raio-X Parlamentar"
 descricao: "Um sistema especialista pequeno e aberto, com regras em YAML, fatores de certeza no estilo MYCIN, encadeamento progressivo e regressivo e explicação."
 resposta: "O Raio-X Parlamentar é um sistema especialista pequeno e aberto: base de fatos, regras em YAML, motor com encadeamento progressivo e regressivo, fatores de certeza no estilo MYCIN e módulo de explicação, aplicados a dados públicos."
-atualizado: 2026-11-26
+atualizado: 2026-11-30
 ---
 
 **Os exemplos desta página usam dados fictícios. Os dados reais mostram pistas, não acusações; veja o [método](/metodo).** O código é de um trabalho de disciplina de graduação (Sistemas Especialistas, Bacharelado em Sistemas de Informação, Unimontes), não uma referência acadêmica validada. O conteúdo está no [repositório](https://github.com/luisfelipesb9/raio-x-parlamentar-aberto) sob licença MIT.
 
-A base de dados real cobre 20 deputados de Minas Gerais, votações de 04/02/2025 a 27/03/2025, despesas da cota de 2024 e a eleição de 2022. Os fatores de certeza e os limites das regras são escolhas do especialista e não foram calibrados.
+A base de dados real cobre os 513 deputados em exercício, com votos de 2025 (04/02/2025 a 16/12/2025), despesas da cota de 2023 a 2025 e a eleição de 2022. Não tem dados da Receita Federal. Os fatores de certeza e os limites das regras são escolhas do especialista e não foram calibrados.
 
 ## Quais são os blocos de um sistema especialista e onde estão no código?
 
@@ -77,7 +77,7 @@ Exemplo: a [R09](/regras/R09) tem `requer: [risco_integridade]`, e esse objetivo
 
 Guardrails são regras que impedem conclusões indevidas e, por isso, rodam antes das outras. A [R02](/regras/R02) retira as votações simbólicas, porque nelas não há voto individual. A [R08](/regras/R08) retira processos sem trânsito em julgado e registra deputados sem dado, sem inventar valor.
 
-Eles são escolhidos pelo `tipo` e não geram conclusão própria. A [R08](/regras/R08) mostra um limite honesto: nenhum plugin produz ainda o fato "processo", então ela removeu 0 na amostra. Veja o termo [guardrail](/glossario#guardrail).
+Eles são escolhidos pelo `tipo` e não geram conclusão própria. A [R08](/regras/R08) mostra um limite honesto: nenhum plugin produz ainda o fato "processo", então ela não remove nenhum. Veja o termo [guardrail](/glossario#guardrail).
 
 ## Como o sistema explica uma conclusão?
 
@@ -103,8 +103,9 @@ O sistema é um trabalho de graduação, com limites claros. Os principais:
 
 - os CF e os limiares não foram calibrados com casos rotulados;
 - os achados não foram validados com leigos;
-- a comparação externa cobre só a R01, com o Radar do Congresso: 13 de 14 deputados na mesma classificação, em consulta de 25/11/2026;
-- a amostra tem 20 deputados de um estado e um período curto;
+- a comparação externa cobre só a R01, com o Radar do Congresso: 13 de 14 deputados na mesma classificação, em consulta de 25/11/2026 sobre a amostra anterior de 20 deputados;
+- os votos são só de 2025 e a eleição é só a de 2022;
+- a Receita Federal não foi ingerida, então R06, R06b e R09 não geram achado nesta base;
 - a R06 confirmada não dispara com os dados reais da Receita, porque o quadro de sócios vem mascarado;
 - as conclusões do sistema não são afirmações sobre irregularidade.
 

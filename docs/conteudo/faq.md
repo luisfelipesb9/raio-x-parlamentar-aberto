@@ -3,14 +3,14 @@ slug: faq
 titulo: "Perguntas frequentes sobre o Raio-X Parlamentar"
 descricao: "Respostas curtas sobre o que o Raio-X Parlamentar é, de onde vêm os dados, o que o nível de certeza significa e como corrigir um dado."
 resposta: "O Raio-X Parlamentar mostra o que os dados públicos indicam sobre deputados federais, com nível de certeza e link da fonte oficial. Não é fonte oficial, não é parecer jurídico e não acusa ninguém."
-atualizado: 2026-11-26
+atualizado: 2026-11-30
 ---
 
 ## O que é o Raio-X Parlamentar?
 
 O Raio-X Parlamentar é um sistema aberto que reúne dados públicos sobre deputados federais (votos, projetos, gastos da cota, emendas, doações, empresas e sanções) e os explica em linguagem simples. Cada conclusão mostra como foi obtida e o quanto é certa.
 
-Hoje ele cobre 20 deputados de Minas Gerais, não os 513. Veja o [método](/metodo).
+Ele cobre os 513 deputados em exercício, mas só com votos de 2025, despesas da cota de 2023 a 2025 e a eleição de 2022, e sem os dados da Receita Federal. Veja o [método](/metodo).
 
 ## Isto é uma acusação contra deputados?
 
@@ -32,13 +32,13 @@ O código está no [repositório do projeto](https://github.com/luisfelipesb9/ra
 
 ## Quais deputados e períodos estão no site?
 
-O site cobre 20 deputados de Minas Gerais, votações de 04/02/2025 a 27/03/2025, despesas da cota de 2024 e a eleição de 2022. Ampliar para os 513 deputados está no roteiro do projeto, sem data definida.
+O site cobre os 513 deputados em exercício, com votos de 2025 (04/02/2025 a 16/12/2025), proposições (PL, PEC e PLP) de 2025, despesas da cota de 2023 a 2025 e a eleição de 2022. Ficam de fora a Receita Federal (empresas e sócios), votos de anos anteriores e eleições anteriores a 2022.
 
 Se o seu deputado não está na lista, o site não tem informação sobre ele. Isso não quer dizer que não haja nada a saber.
 
 ## De onde vêm os dados?
 
-Os dados vêm de fontes oficiais abertas: [Câmara dos Deputados](https://dadosabertos.camara.leg.br/) (votos, proposições e cota parlamentar), [TSE](https://dadosabertos.tse.jus.br/) (candidaturas e doações), Controladoria-Geral da União (empresas punidas e emendas), Receita Federal (sócios de empresas), IBGE (códigos de município) e, de forma opcional, OpenSanctions (pessoas politicamente expostas).
+Os dados vêm de fontes oficiais abertas: [Câmara dos Deputados](https://dadosabertos.camara.leg.br/) (votos, proposições e cota parlamentar), [TSE](https://dadosabertos.tse.jus.br/) (candidaturas e doações), Controladoria-Geral da União (empresas punidas e emendas), Receita Federal (sócios de empresas, ainda não ingerida na base nacional), IBGE (códigos de município) e, de forma opcional, OpenSanctions (pessoas politicamente expostas).
 
 Cada achado traz o link do documento oficial. A página Fontes mostra a data da coleta de cada dado.
 
@@ -64,7 +64,7 @@ Os valores são escolhas do especialista e ainda não foram calibrados com casos
 
 Porque na votação simbólica os votos individuais não são registrados, então não existe voto de cada deputado para contar. A Câmara adota esse processo na maioria das propostas, segundo o seu [guia para jornalistas](https://www2.camara.leg.br/comunicacao/assessoria-de-imprensa/guia-para-jornalistas/votacao).
 
-O sistema retira essas votações antes de qualquer cálculo (regra [R02](/regras/R02)). Na amostra, foram 121 votações simbólicas retiradas.
+O sistema retira essas votações antes de qualquer cálculo (regra [R02](/regras/R02)). Isso vale para as 2.041 votações de 2025, das quais 428 são nominais.
 
 ## Processo na Justiça entra na conta?
 
@@ -74,9 +74,9 @@ Isso quer dizer que ausência de processo no site não significa ausência de pr
 
 ## Gasto alto da cota é irregular?
 
-Não necessariamente: gasto alto pode ter justificativa, como estado distante ou mandato mais longo no período. A regra [R04](/regras/R04) só aponta gastos muito acima do padrão dos colegas da amostra, como ponto de partida para fiscalizar.
+Não necessariamente: gasto alto pode ter justificativa, como estado distante ou mandato mais longo no período. A regra [R04](/regras/R04) só aponta gastos muito acima do padrão dos outros deputados em exercício, como ponto de partida para fiscalizar.
 
-O padrão de comparação é o de 20 deputados de Minas Gerais, e não o do país. A fonte oficial das despesas é a [página de gastos da Câmara](https://www.camara.leg.br/transparencia/gastos-parlamentares).
+O padrão de comparação é o dos 513 deputados em exercício, sem separar por estado. A fonte oficial das despesas é a [página de gastos da Câmara](https://www.camara.leg.br/transparencia/gastos-parlamentares).
 
 ## A emenda foi para a cidade onde o deputado tem mais votos. Isso é irregular?
 
