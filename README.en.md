@@ -23,6 +23,6 @@ Then, in two terminals, `make dev-demo` (API on the demo database, with the demo
 `cd web && pnpm install && pnpm dev` (site). To serve another database use `make dev` with `RAIO_X_ID_SALT`
 and `RAIO_X_DB` set: the API refuses to start without the salt.
 
-Coverage: the 513 sitting deputies, with 2025 votes only, quota expenses (CEAP) from 2023 to 2025 and the 2022 election. The Brazilian Revenue Service (companies and partners) is not ingested, so rules R06, R06b and R09 produce no findings; that means missing data, not absence of links.
+Coverage: the 513 sitting deputies, with 2025 votes only, quota expenses (CEAP) from 2023 to 2025 and the 2022 election. The Brazilian Revenue Service (companies and partners) is ingested from the monthly open CNPJ files (2026-11 snapshot, current partners only). R06b yields 41 low-certainty hints (not an accusation or proof; namesakes are possible); confirmed R06 still yields none because partner CPFs are published masked; R09 only runs on demand (backward chaining).
 
 Full documentation is in Portuguese: see the [main README](README.md).

@@ -8,7 +8,7 @@ atualizado: 2026-11-30
 
 **Isto não é acusação; é o que os dados públicos mostram.** Um achado é uma pista para quem quiser investigar, não uma conclusão sobre a conduta de alguém. Processo sem condenação definitiva não é culpa. Confira sempre na fonte oficial indicada. Para corrigir um dado, veja a [política de uso e correção](https://github.com/luisfelipesb9/raio-x-parlamentar-aberto/blob/main/docs/politica-de-uso-e-correcao.md).
 
-A base pública cobre os 513 deputados em exercício. Os votos são só de 2025 (04/02/2025 a 16/12/2025), as despesas da cota são de 2023 a 2025 e a eleição é só a de 2022. A Receita Federal ainda não foi ingerida: sem dados de empresas e sócios, as regras R06, R06b e R09 não geram achado, e isso não significa que não haja vínculo. Os níveis de certeza são escolhas do especialista e ainda não foram calibrados com casos rotulados.
+A base pública cobre os 513 deputados em exercício. Os votos são só de 2025 (04/02/2025 a 16/12/2025), as despesas da cota são de 2023 a 2025 e a eleição é só a de 2022. A Receita Federal foi ingerida (competência 2026-11, uma foto com os sócios atuais, não o histórico). A R06b gera achados como indício, nunca como prova; a R06 confirmada por CPF continua sem achado, porque a Receita publica o CPF do sócio mascarado; a R09 só roda no encadeamento regressivo (pergunta). Os níveis de certeza são escolhas do especialista e ainda não foram calibrados com casos rotulados.
 
 ## O que o sistema faz?
 
@@ -24,7 +24,7 @@ Todos os dados vêm de fontes oficiais abertas, e cada fato guarda a fonte, o id
 - **Cota parlamentar (CEAP):** despesas publicadas pela Câmara em [Transparência](https://www.camara.leg.br/transparencia/gastos-parlamentares).
 - **TSE:** candidaturas, prestação de contas e votos por município na eleição de 2022, nos [Dados Abertos do TSE](https://dadosabertos.tse.jus.br/).
 - **CGU (Portal da Transparência):** empresas punidas (CEIS e CNEP) e emendas parlamentares.
-- **Receita Federal:** sócios das empresas (QSA), consultados pela BrasilAPI apenas para os CNPJs que aparecem nos dados.
+- **Receita Federal:** sócios das empresas (QSA), lidos dos arquivos mensais do cadastro aberto de CNPJ (competência 2026-11), só para os CNPJs que aparecem nos dados (fornecedores da cota e doadores pessoa jurídica). Guardamos nome, qualificação e data de entrada do sócio; o CPF fica sempre mascarado, como a Receita publica. A BrasilAPI foi usada apenas na amostra anterior de 20 deputados.
 - **OpenSanctions:** lista de pessoas politicamente expostas, fonte opcional e de uso não comercial.
 - **IBGE:** códigos de município.
 
