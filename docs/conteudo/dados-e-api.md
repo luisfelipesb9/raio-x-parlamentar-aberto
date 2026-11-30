@@ -2,13 +2,13 @@
 slug: dados-e-api
 titulo: "Dados e API do Raio-X Parlamentar"
 descricao: "O que a API somente leitura entrega, como chamá-la, como rodar o sistema, onde obter os dados oficiais e quais licenças valem."
-resposta: "A API do Raio-X Parlamentar é somente leitura: devolve os achados de cada deputado da amostra, com nível de certeza, trilha de explicação e link da fonte oficial. Os dados brutos continuam nas fontes oficiais."
-atualizado: 2026-11-26
+resposta: "A API do Raio-X Parlamentar é somente leitura: devolve os achados de cada um dos 513 deputados em exercício, com nível de certeza, trilha de explicação e link da fonte oficial. Os dados brutos continuam nas fontes oficiais."
+atualizado: 2026-11-30
 ---
 
 **Os achados da API são pistas rastreáveis, não conclusões sobre a conduta de ninguém.** Veja o [método](/metodo) e a [política de uso e correção](https://github.com/luisfelipesb9/raio-x-parlamentar-aberto/blob/main/docs/politica-de-uso-e-correcao.md).
 
-A base pública cobre 20 deputados de Minas Gerais, votações de 04/02/2025 a 27/03/2025, despesas da cota de 2024 e a eleição de 2022. Não há dados em tempo real nem de todos os deputados.
+A base pública cobre 20 deputados de Minas Gerais, votações de 04/02/2025 a 27/03/2025, despesas da cota de 2024 e a eleição de 2022. Não há dados em tempo real, não há dados da Receita Federal (empresas e sócios) e os votos são só de 2025.
 
 ## O que a API entrega e o que não entrega?
 
@@ -27,7 +27,7 @@ As rotas são:
 - `/perguntar`: prova regressiva de um objetivo para um deputado;
 - `/comparar`: comparação lado a lado de dois deputados.
 
-A documentação interativa fica em `/docs` da própria API. A API pública do projeto está em `https://raio-x-parlamentar-api.vercel.app`; ela respondeu a `/saude` em 26/11/2026 com o contrato 0.2.0, 20 deputados e 38 achados, e a base é pseudonimizada. O projeto não definiu limite de uso, garantia de disponibilidade nem prazo de atualização.
+A documentação interativa fica em `/docs` da própria API. A API pública do projeto está em `https://raio-x-parlamentar-api.vercel.app`; desde 30/11/2026 ela serve a base nacional, com 513 deputados e 1.212 achados em 505 deles (antes disso, uma amostra de 20 deputados de MG), e a base é pseudonimizada. O projeto não definiu limite de uso, garantia de disponibilidade nem prazo de atualização.
 
 ## Como chamar a API?
 
@@ -77,7 +77,7 @@ Você precisa de Python 3.11 ou mais novo com o gerenciador uv, e de Node 22 com
 
 Para usar outro banco, defina `RAIO_X_DB` (caminho do banco) e `RAIO_X_ID_SALT` (sal dos identificadores de pessoa no grafo). Sem o sal, a API não sobe. O valor do sal da demonstração é público e só serve para dados fictícios: nunca o use em uma base real. Pare a API antes de rodar `make ingest` ou `make infer`, por causa do bloqueio de escrita do banco.
 
-Com dados reais, `make sample` ingere os 20 deputados de MG e roda o motor. Isso precisa de internet e gera um banco local que não deve ser publicado.
+Com dados reais, `make sample` ingere uma amostra de 20 deputados de MG e roda o motor. Isso precisa de internet e gera um banco local que não deve ser publicado.
 
 ## Como obter os dados oficiais?
 

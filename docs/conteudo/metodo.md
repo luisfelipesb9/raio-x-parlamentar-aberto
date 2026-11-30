@@ -3,12 +3,12 @@ slug: metodo
 titulo: "Como o Raio-X Parlamentar chega às conclusões"
 descricao: "Regras abertas aplicadas a dados oficiais, com nível de certeza, caminho do raciocínio e link da fonte em cada conclusão; sem acusação e sem ranking."
 resposta: "O Raio-X Parlamentar aplica regras escritas em arquivos abertos a dados públicos oficiais e mostra, em cada conclusão, o nível de certeza, o caminho do raciocínio e o link da fonte. Não acusa ninguém e não faz ranking."
-atualizado: 2026-11-26
+atualizado: 2026-11-30
 ---
 
 **Isto não é acusação; é o que os dados públicos mostram.** Um achado é uma pista para quem quiser investigar, não uma conclusão sobre a conduta de alguém. Processo sem condenação definitiva não é culpa. Confira sempre na fonte oficial indicada. Para corrigir um dado, veja a [política de uso e correção](https://github.com/luisfelipesb9/raio-x-parlamentar-aberto/blob/main/docs/politica-de-uso-e-correcao.md).
 
-A base pública cobre 20 deputados de Minas Gerais, não os 513. As votações vão de 04/02/2025 a 27/03/2025, as despesas da cota são de 2024 e a eleição é a de 2022. Os níveis de certeza são escolhas do especialista e ainda não foram calibrados com casos rotulados.
+A base pública cobre os 513 deputados em exercício. Os votos são só de 2025 (04/02/2025 a 16/12/2025), as despesas da cota são de 2023 a 2025 e a eleição é só a de 2022. A Receita Federal ainda não foi ingerida: sem dados de empresas e sócios, as regras R06, R06b e R09 não geram achado, e isso não significa que não haja vínculo. Os níveis de certeza são escolhas do especialista e ainda não foram calibrados com casos rotulados.
 
 ## O que o sistema faz?
 
@@ -55,7 +55,7 @@ A conta é simples: a confiança da regra, multiplicada pela confiança nos dado
 
 Dois guardrails, que são regras que rodam antes de todas as outras e retiram dados que levariam a erro. A **R02** retira as votações simbólicas das contas de voto, porque nelas ninguém registra como cada deputado votou. A **R08** retira processos sem condenação definitiva e não inventa valor quando falta dado.
 
-Na amostra, a R02 retirou 121 votações simbólicas. A R08 retirou 0 processos, porque ainda não existe fonte de processos no sistema. Falta de dado aparece como "sem dado", nunca como zero.
+A R02 retira as votações simbólicas das 2.041 votações de 2025 antes de qualquer cálculo. A R08 retirou 0 processos, porque ainda não existe fonte de processos no sistema. Falta de dado aparece como "sem dado", nunca como zero.
 
 ## Como o sistema explica uma resposta?
 
