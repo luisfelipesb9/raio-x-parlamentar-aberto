@@ -1,6 +1,6 @@
 # Raio-X Parlamentar (summary in English)
 
-**Live:** [raio-x-parlamentar.vercel.app](https://raio-x-parlamentar.vercel.app) (20 deputies from Minas Gerais; API docs at [raio-x-parlamentar-api.vercel.app/docs](https://raio-x-parlamentar-api.vercel.app/docs)). The interface is in Portuguese.
+**Live:** [raio-x-parlamentar.vercel.app](https://raio-x-parlamentar.vercel.app) (all 513 sitting deputies; API docs at [raio-x-parlamentar-api.vercel.app/docs](https://raio-x-parlamentar-api.vercel.app/docs)). The interface is in Portuguese.
 
 An expert system that gathers what is public about Brazilian federal deputies (votes, bills, expenses,
 amendments, campaign donations, companies, sanctions) and explains it in plain Portuguese. Each
@@ -22,5 +22,7 @@ make test
 Then, in two terminals, `make dev-demo` (API on the demo database, with the demo salt already set) and
 `cd web && pnpm install && pnpm dev` (site). To serve another database use `make dev` with `RAIO_X_ID_SALT`
 and `RAIO_X_DB` set: the API refuses to start without the salt.
+
+Coverage: the 513 sitting deputies, with 2025 votes only, quota expenses (CEAP) from 2023 to 2025 and the 2022 election. The Brazilian Revenue Service (companies and partners) is not ingested, so rules R06, R06b and R09 produce no findings; that means missing data, not absence of links.
 
 Full documentation is in Portuguese: see the [main README](README.md).

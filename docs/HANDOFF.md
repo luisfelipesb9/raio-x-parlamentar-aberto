@@ -1,11 +1,26 @@
 # HANDOFF — estado real do projeto
 
-Última revisão: 2026-11-22. Divisão original: fundação e raciocínio (Luis) e produto (Pedro Rodrigues).
+Última revisão: 2026-11-30. Divisão original: fundação e raciocínio (Luis) e produto (Pedro Rodrigues).
+
+## Estado em 30/11/2026: base nacional no ar
+Desde 30/11/2026 o site e a API de produção cobrem os **513 deputados em exercício** (antes: amostra de 20 deputados de MG).
+- **Cobertura**: votos de 2025 (04/02/2025 a 16/12/2025; 2.041 votações, 428 nominais, 316 com orientação); proposições (PL, PEC, PLP)
+  de 2025; despesas da cota (CEAP) de 2023, 2024 e 2025 (609.665 despesas); sanções e emendas da CGU; eleição de 2022 (TSE); PEP do OpenSanctions.
+- **Base publicada**: 1.212 achados em 505 dos 513 deputados (R01 308, R03 24, R04 206, R05 499, R07 175). R02 não gera achado (retira votações
+  simbólicas); R08 não remove nada (sem fonte de processos).
+- **Receita Federal não foi ingerida**: sem dados de empresas e sócios, R06, R06b e R09 (circuito de empresas e sócios) não geram achado.
+  Isso é falta de dado, não ausência de vínculo.
+- **O que ainda não é**: votos só de 2025; só a eleição de 2022; sem Receita; sem fonte de processos; CF e limiares não calibrados;
+  sem validação com leigos. A R04 compara cada deputado com os 513 (sem separar por estado).
+- **Verificação independente**: 1.030 conferências do CEAP e do governismo recalculadas dos brutos, todas ok (rodada nacional de 27/11/2026).
+- **Não verificado**: tempo de partida a frio e memória da função na Vercel com a base nacional; e2e Playwright e `seo-smoke` com as 513 fichas;
+  se as 250 proposições listadas e não gravadas são só as sem autor entre os 513; se o dump de votos traz voto de quem não é deputado em exercício.
+- A seção "Resultados na amostra" abaixo e as demais notas de 22 a 26/11/2026 são **histórico da amostra de 20 deputados de MG**.
 
 ## Como rodar
 ```
 make setup && make test          # testes Python (pytest); web: `pnpm test` (unit) e `pnpm e2e` (Playwright), em web/
-make sample                      # ingere 20 deputados de MG (votações de fev–mar/2025, CEAP do arquivo de 2024, TSE 2022) + roda o motor -> data/sample/raio_x_sample.duckdb
+make sample                      # amostra: ingere 20 deputados de MG (votações de fev–mar/2025, CEAP do arquivo de 2024, TSE 2022) + roda o motor -> data/sample/raio_x_sample.duckdb
 make verifica                    # confere governismo e CEAP contra os brutos (ver "Cobertura e verificação")
 RAIO_X_DB=data/sample/raio_x_sample.duckdb make dev    # API em http://localhost:8000 (/docs)
 cd web && pnpm install && pnpm dev                     # web em http://localhost:3000
@@ -41,14 +56,14 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
    CPF batem com a origem (hash `origem_sha256` já está registrado). Também pendente: repetir o teste de escala com dados nacionais reais
    (`docs/ampliacao/medicoes.md`, seção 5, é sintético).
 
-8. **Ingest nacional (Onda 4)**: falta rodar `make ingest-nacional` com a rede e o sal reais, depois `make publicar-nacional`, `make verifica-nacional`
-   (`RAIO_X_DB=$ORIGEM_NACIONAL` e `--anos-ceap $(ANOS_CEAP)`; zip de CEAP que não fecha com o banco, seja sobra em disco ou ano que não entrou, sai "não verificado"),
-   `make deploy-check-nacional` (o arquivo nacional, em `data/nacional/`, tem de ser MOVIDO para `data/sample/raio_x_publico.duckdb` para ir à Vercel) e medir o que o ADR-011 pede (arquivo público, pico de RAM da API, partida a frio).
-   Variáveis: `ORIGEM_NACIONAL`, `DESTINO_NACIONAL`, `RELATORIO_NACIONAL`, `ANOS_CEAP`, `JANELA_*`, `FONTE_VOTOS`, `LIMITE_RFB`. Decisões ainda abertas: janela de votos e anos de CEAP padrão do Makefile (`JANELA_*`, `ANOS_CEAP`) são valores de configuração, não medidos;
-   proposições nacionais pedem a janela inteira sem filtro de autor (custo não medido); `--limite-rfb` segue o padrão de 50 (BrasilAPI, um CNPJ por vez).
-   Detalhes: `docs/ampliacao/ingest-nacional.md`.
+8. **Ingest nacional (Onda 4): rodada real feita em 27/11/2026** (513 deputados, sem Receita; medições e o que não foi verificado em `docs/ampliacao/rodada-nacional.md`).
+   Receita: ainda não ingerida (cerca de 8 GB por mês, token do endpoint vindo de terceiro, `robots.txt` com Disallow): decisão aberta. Para repetir a rodada:
+   `make ingest-nacional`, `make publicar-nacional`, `make verifica-nacional` (`RAIO_X_DB=$ORIGEM_NACIONAL` e `--anos-ceap $(ANOS_CEAP)`; zip de CEAP que não fecha com o banco,
+   seja sobra em disco ou ano que não entrou, sai "não verificado") e `make deploy-check-nacional` (o arquivo nacional, em `data/nacional/`, tem de ser MOVIDO para
+   `data/sample/raio_x_publico.duckdb` para ir à Vercel, e a API sobe só pela CLI). Variáveis: `ORIGEM_NACIONAL`, `DESTINO_NACIONAL`, `RELATORIO_NACIONAL`, `ANOS_CEAP`,
+   `JANELA_*`, `FONTE_VOTOS`, `LIMITE_RFB`. Detalhes: `docs/ampliacao/ingest-nacional.md`.
 
-## Resultados na amostra (40 findings no relatório; 38 na base publicada em 26/11/2026)
+## Histórico: resultados na amostra de 20 deputados de MG (40 findings no relatório; 38 na base publicada em 26/11/2026)
 Nota: a base publicada em 26/11/2026 foi recoletada (CEAP, CGU e OpenSanctions baixados de novo) e deu 38 findings (R01 14, R03 2, R04 3, R05 10, R07 9); `make verifica` confere 44 de 44 contra o bruto. Os números abaixo são os do relatório (coleta anterior).
 R01: 14 · R03: 2 · R04: 5 · R05: 10 · R07: 9 (CF médio 0,384 = 0,6 × 0,8 do link por nome × 0,8 Pix) · R02 removeu 121 votações simbólicas e R08 0 processos (guardrails, sem finding). Objetivo da R05: `pontuacao_producao_legislativa`. R06 e R06b: 0 com `--limite-rfb 50` (com 300 surge 1 R06b: o zero era cobertura, não ausência). **R06 confirmado não dispara com dados da RFB**: o QSA vem sempre mascarado (617 sócios mascarados, 96 sem CPF, 0 íntegros), então só a R06b é alcançável.
 Escopo da amostra: 2.083 emendas ligadas (o total global da CGU é 37.297 ligadas de 77.113), 1.008 doações, 17.060 votos_municipio.
@@ -114,7 +129,7 @@ arquivos da árvore como estáticos (código-fonte baixável) e não monta as ro
    explicando como defini-la. Confira que ela existe nos ambientes Production e Preview antes de qualquer deploy.
 5. Conferir: `/saude` (`status: ok`, `pseudonimizado: true`); `<url da API>/pyproject.toml` deve dar 404.
 
-Validado em produção (2026-11-26): `/saude` ok (contrato 0.2.0, 20 deputados, 38 findings; a base foi recoletada nesse dia, veja a nota em "Resultados na amostra"), DuckDB read-only na função Python,
+Validado em produção (2026-11-26, ainda com a amostra de 20 deputados; a produção passou à base nacional em 30/11/2026): `/saude` ok (contrato 0.2.0, 20 deputados, 38 findings; a base foi recoletada nesse dia, veja a nota em "Resultados na amostra"), DuckDB read-only na função Python,
 CORS do site, ficha com "Como sabemos disso?", grafo e "perguntar" no navegador, também em emulação de celular
 (375 px, sem rolagem horizontal). **Falta** o teste em um celular de verdade. Os CPFs são pseudonimizados, mas os nomes continuam na base (ADR-006). Mapa de
 relações: o painel mostra as ligações nos dois sentidos e os municípios usam o nome da votação do TSE (2 de 185
