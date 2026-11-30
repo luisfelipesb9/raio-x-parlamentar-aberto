@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import logging
 import os
 import re
@@ -56,6 +57,8 @@ TIPO_SOCIO = {"1": "PJ", "2": "PF", "3": "estrangeiro"}
 _COLUNAS = {"empresas": 7, "estabelecimentos": 30, "socios": 11, "dominio": 2}
 _MAX_TORTAS = 1000
 _ESPERA_MAX = 60.0
+_VERSAO_RAW = 1
+_TABELAS = ("empresas", "estabelecimentos", "socios")
 _log = logging.getLogger(__name__)
 
 
@@ -135,6 +138,7 @@ class ProvedorReceitaMensal:
         self.competencia_usada: str | None = None
         self._tortas = 0
         self._baixou = False
+        self._zips: dict[str, dict[str, Any]] = {}
 
     # ---------- nomes ----------
 
@@ -319,6 +323,7 @@ class ProvedorReceitaMensal:
         destino = self._pasta_zips(competencia) / nome
         if destino.is_file():
             if zipfile.is_zipfile(destino):
+                self._anotar_zip(destino)
                 return destino
             if not self.baixar:
                 raise RuntimeError(f"zip da Receita corrompido ou incompleto: {competencia}/{nome}")
@@ -332,7 +337,12 @@ class ProvedorReceitaMensal:
         self._log_baixando(competencia, nome)
         self._baixar_zip(competencia, nome, destino)
         self._baixou = True
+        self._anotar_zip(destino)
         return destino
+
+    def _anotar_zip(self, caminho: Path) -> None:
+        self._zips[caminho.name] = {"arquivo": caminho.name, "bytes": caminho.stat().st_size,
+                                    "sha256": manifesto_bruto.sha256_arquivo(caminho)}
 
     def _log_baixando(self, competencia: str, nome: str) -> None:
         _log.info("receita: baixando %s/%s", competencia, nome)
@@ -379,23 +389,100 @@ class ProvedorReceitaMensal:
                 vistos[n] = None
         return list(vistos)
 
-    def buscar(self, cnpjs: Sequence[str], reusar_raw: bool) -> ResultadoCnpj:
-        pedidos = self._pedidos(cnpjs)
-        competencia = self._resolver_competencia()
-        self.competencia_usada = competencia
-        self._tortas = 0
-        self._baixou = False
-        pasta = self._pasta_zips(competencia)
-        for nome in self._nomes_zip():
-            self._garantir_zip(competencia, nome)
-        dados = self._filtrar(pasta, set(pedidos), {c[:8] for c in pedidos})
+    # ---------- bruto filtrado (JSON Lines + manifesto) ----------
+
+    def _pasta_raw(self, competencia: str) -> Path:
+        return self.raw_dir / "rfb" / "receita" / competencia
+
+    def _ler_filtrado(self, competencia: str, pedidos: set[str]) -> dict[str, Any] | None:
+        """O filtrado gravado de `competencia`, se existir, estiver íntegro e cobrir `pedidos`;
+        senão None (ausente, ilegível ou de um conjunto menor)."""
+        pasta = self._pasta_raw(competencia)
+        try:
+            m = json.loads((pasta / "manifest.json").read_text(encoding="utf-8"))
+            if (m["competencia"] != competencia or m["versao"] != _VERSAO_RAW
+                    or not pedidos <= set(m["cnpjs_pedidos"])):
+                return None
+            return {k: [json.loads(ln) for ln in
+                        (pasta / f"{k}.jsonl").read_text(encoding="utf-8").splitlines()]
+                    for k in _TABELAS}
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def _gravar_filtrado(self, competencia: str, dados: dict[str, Any], pedidos: set[str]) -> None:
+        pasta = self._pasta_raw(competencia)
+        pasta.mkdir(parents=True, exist_ok=True)
+        for k in _TABELAS:
+            tmp = pasta / f"{k}.jsonl.tmp"
+            with tmp.open("w", encoding="utf-8") as f:
+                for linha in dados[k]:
+                    f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+            os.replace(tmp, pasta / f"{k}.jsonl")
+        corpo = {
+            "versao": _VERSAO_RAW, "competencia": competencia,
+            "gerado_em": datetime.now(UTC).isoformat(), "particoes": list(self.particoes),
+            "zips": [self._zips[n] for n in sorted(self._zips)],
+            "contagens": {**{k: len(dados[k]) for k in _TABELAS}, "linhas_tortas": self._tortas},
+            "cnpjs_pedidos": sorted(pedidos)}
+        tmp = pasta / "manifest.json.tmp"
+        tmp.write_text(json.dumps(corpo, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        os.replace(tmp, pasta / "manifest.json")
+        for nome in [f"{k}.jsonl" for k in _TABELAS] + ["manifest.json"]:
+            manifesto_bruto.registrar(self.raw_dir, "rfb", f"receita/{competencia}/{nome}")
+
+    # ---------- buscar ----------
+
+    def _pedidos(self, cnpjs: Iterable[str]) -> list[str]:
+        vistos: dict[str, None] = {}
+        for c in cnpjs:
+            if (n := normalizar_cnpj(c)) is not None:
+                vistos[n] = None
+        return list(vistos)
+
+    def _resultado(self, dados: dict[str, Any], pedidos: list[str], competencia: str,
+                   zips_lidos: int, do_disco: bool) -> ResultadoCnpj:
         fatos = self._fatos(dados, pedidos, competencia)
         achados = {f.chave for f in fatos if f.tipo == "empresa"}
-        if self.apagar_zips:
-            for nome in self._nomes_zip():
-                (pasta / nome).unlink(missing_ok=True)
         return ResultadoCnpj(
             fatos=fatos, nao_encontrados=[c for c in pedidos if c not in achados],
             relatorio={"competencia": competencia, "cnpjs_pedidos": len(pedidos),
-                       "zips_lidos": len(self._nomes_zip()), "linhas_tortas": self._tortas,
-                       "reusado_do_disco": False})
+                       "zips_lidos": zips_lidos, "linhas_tortas": self._tortas,
+                       "reusado_do_disco": do_disco})
+
+    def buscar(self, cnpjs: Sequence[str], reusar_raw: bool) -> ResultadoCnpj:
+        """`empresa` e `socio` dos CNPJs (14 posições, numérico ou alfanumérico, com ou sem
+        máscara; inválido de forma é ignorado). Com `reusar_raw`, um filtrado já gravado que cobre
+        o pedido é usado sem tocar nos zips; senão lê os zips (baixando o que faltar) e grava o
+        filtrado da união do que já estava coberto com o pedido."""
+        pedidos = self._pedidos(cnpjs)
+        conjunto = set(pedidos)
+        self._tortas = 0
+        self._baixou = False
+        self._zips = {}
+        if reusar_raw:
+            for c in [self.competencia] if self.competencia else _competencias_recentes(self.hoje):
+                if (dados := self._ler_filtrado(c, conjunto)) is not None:
+                    self.competencia_usada = c
+                    return self._resultado(dados, pedidos, c, 0, True)
+        competencia = self._resolver_competencia()
+        self.competencia_usada = competencia
+        pasta = self._pasta_zips(competencia)
+        for nome in self._nomes_zip():
+            self._garantir_zip(competencia, nome)
+        antes = self._cobertura_gravada(competencia)
+        todos = conjunto | antes
+        dados = self._filtrar(pasta, todos, {c[:8] for c in todos})
+        self._gravar_filtrado(competencia, dados, todos)
+        if self.apagar_zips:
+            for nome in self._nomes_zip():
+                (pasta / nome).unlink(missing_ok=True)
+        return self._resultado(dados, pedidos, competencia, len(self._nomes_zip()), False)
+
+    def _cobertura_gravada(self, competencia: str) -> set[str]:
+        """CNPJs que o filtrado gravado desta competência já cobre (vazio se não há ou é ilegível)."""
+        try:
+            m = json.loads((self._pasta_raw(competencia) / "manifest.json").read_text("utf-8"))
+            return {c for c in m["cnpjs_pedidos"] if normalizar_cnpj(c)} \
+                if m["competencia"] == competencia else set()
+        except (OSError, ValueError, KeyError, TypeError):
+            return set()
