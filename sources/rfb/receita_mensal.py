@@ -55,6 +55,7 @@ SITUACAO = {"1": "NULA", "2": "ATIVA", "3": "SUSPENSA", "4": "INAPTA", "8": "BAI
 TIPO_SOCIO = {"1": "PJ", "2": "PF", "3": "estrangeiro"}
 _COLUNAS = {"empresas": 7, "estabelecimentos": 30, "socios": 11, "dominio": 2}
 _MAX_TORTAS = 1000
+_ESPERA_MAX = 60.0
 _log = logging.getLogger(__name__)
 
 
@@ -133,6 +134,7 @@ class ProvedorReceitaMensal:
         self.hoje = hoje or datetime.now(UTC).date()
         self.competencia_usada: str | None = None
         self._tortas = 0
+        self._baixou = False
 
     # ---------- nomes ----------
 
@@ -243,6 +245,131 @@ class ProvedorReceitaMensal:
                                "tipo_socio": TIPO_SOCIO.get(s["tipo"]), "entrada": s["entrada"]}))
         return fatos
 
+    # ---------- download ----------
+
+    def _espera(self, r: httpx.Response | None, tentativa: int) -> float:
+        retry_after = r.headers.get("retry-after", "") if r is not None else ""
+        if re.fullmatch(r"\d+(\.\d+)?", retry_after.strip()):
+            return min(float(retry_after), _ESPERA_MAX)
+        return min(self.espera_base * 2 ** (tentativa - 1), _ESPERA_MAX)
+
+    def _http(self) -> httpx.Client:
+        if self.client is None:
+            self.client = httpx.Client(timeout=httpx.Timeout(60.0, read=120.0), follow_redirects=True)
+        return self.client
+
+    def _url(self, competencia: str, nome: str) -> str:
+        if not self.base_url:
+            raise RuntimeError(
+                f"falta o endereço do cadastro aberto de CNPJ da Receita: defina {VAR_BASE_URL} "
+                "(ou passe base_url); é o WebDAV público da Receita, com o token do compartilhamento")
+        return f"{self.base_url}/{competencia}/{nome}"
+
+    def _baixar_zip(self, competencia: str, nome: str, destino: Path) -> None:
+        """Baixa `nome` para `destino` (via `.part`, com retomada por Range), conferindo que o zip
+        está íntegro antes de renomear. Nenhuma mensagem leva a URL (ela contém o token)."""
+        url = self._url(competencia, nome)
+        part = destino.with_name(destino.name + ".part")
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        rotulo = f"{competencia}/{nome}"
+        for tentativa in range(1, self.max_tentativas + 1):
+            ultima = tentativa == self.max_tentativas
+            inicio = part.stat().st_size if part.exists() else 0
+            try:
+                with self._http().stream(
+                        "GET", url, headers={"Range": f"bytes={inicio}-"} if inicio else {}) as r:
+                    if r.status_code == 404:
+                        raise FileNotFoundError(f"{rotulo} não existe no servidor da Receita (404)")
+                    if r.status_code == 416:  # o .part já tem o arquivo inteiro (ou é lixo)
+                        if zipfile.is_zipfile(part):
+                            break
+                        part.unlink(missing_ok=True)
+                        continue
+                    if r.status_code == 429 or r.status_code >= 500:
+                        if ultima:
+                            raise RuntimeError(f"{rotulo}: servidor da Receita respondeu "
+                                               f"{r.status_code} em {tentativa} tentativas")
+                        self._dormir(self._espera(r, tentativa))
+                        continue
+                    if r.status_code >= 400:
+                        raise RuntimeError(f"{rotulo}: servidor da Receita respondeu {r.status_code}")
+                    retomou = inicio > 0 and r.status_code == 206
+                    with part.open("ab" if retomou else "wb") as f:
+                        for pedaco in r.iter_bytes():
+                            f.write(pedaco)
+            except httpx.TransportError as e:
+                if ultima:
+                    raise RuntimeError(f"{rotulo}: sem resposta do servidor da Receita em "
+                                       f"{tentativa} tentativas ({type(e).__name__})") from None
+                self._dormir(self._espera(None, tentativa))
+                continue
+            if zipfile.is_zipfile(part):
+                break
+            part.unlink(missing_ok=True)  # baixou inteiro e não é zip: recomeça do zero
+            if ultima:
+                raise RuntimeError(f"zip da Receita corrompido ou incompleto: {rotulo} "
+                                   "(o servidor entregou algo que não é um zip)")
+            self._dormir(self._espera(None, tentativa))
+        else:
+            raise RuntimeError(f"{rotulo}: não consegui baixar em {self.max_tentativas} tentativas")
+        os.replace(part, destino)
+
+    def _garantir_zip(self, competencia: str, nome: str) -> Path:
+        """Caminho do zip íntegro: o do diretório, se completo; senão baixa (se permitido)."""
+        destino = self._pasta_zips(competencia) / nome
+        if destino.is_file():
+            if zipfile.is_zipfile(destino):
+                return destino
+            if not self.baixar:
+                raise RuntimeError(f"zip da Receita corrompido ou incompleto: {competencia}/{nome}")
+            destino.unlink()
+        elif not self.baixar:
+            raise FileNotFoundError(
+                f"zip da Receita ausente: {competencia}/{nome} (rode sem --receita-sem-baixar ou "
+                f"coloque o arquivo em {destino.parent})")
+        if self._baixou:
+            self._dormir(self.pausa)  # servidor lento e instável: não martelar
+        self._log_baixando(competencia, nome)
+        self._baixar_zip(competencia, nome, destino)
+        self._baixou = True
+        return destino
+
+    def _log_baixando(self, competencia: str, nome: str) -> None:
+        _log.info("receita: baixando %s/%s", competencia, nome)
+
+    def _completa_no_disco(self, competencia: str) -> bool:
+        pasta = self._pasta_zips(competencia)
+        return all((pasta / n).is_file() and zipfile.is_zipfile(pasta / n) for n in self._nomes_zip())
+
+    def _responde(self, competencia: str) -> bool:
+        """A competência existe no servidor? Pede o primeiro byte de Qualificacoes.zip."""
+        try:
+            with self._http().stream("GET", self._url(competencia, "Qualificacoes.zip"),
+                                     headers={"Range": "bytes=0-0"}) as r:
+                return r.status_code in (200, 206)
+        except httpx.TransportError:
+            return False
+
+    def _resolver_competencia(self) -> str:
+        if self.competencia:
+            return self.competencia
+        candidatas = _competencias_recentes(self.hoje)
+        for c in candidatas:  # o que já está completo no disco vale sem rede
+            if self._completa_no_disco(c):
+                return c
+        if not self.baixar:
+            existentes = [c for c in candidatas if self._pasta_zips(c).is_dir()]
+            if existentes:
+                return existentes[0]  # o erro de zip ausente diz qual falta
+            raise FileNotFoundError(
+                f"nenhuma competência de {', '.join(candidatas)} em {self.diretorio} e a rede "
+                "está desligada (--receita-sem-baixar)")
+        for c in candidatas:
+            if self._responde(c):
+                return c
+        raise RuntimeError("nenhuma competência respondeu no servidor da Receita (tentei "
+                           f"{', '.join(candidatas)}); informe --receita-competencia AAAA-MM")
+
     # ---------- buscar ----------
 
     def _pedidos(self, cnpjs: Iterable[str]) -> list[str]:
@@ -254,25 +381,21 @@ class ProvedorReceitaMensal:
 
     def buscar(self, cnpjs: Sequence[str], reusar_raw: bool) -> ResultadoCnpj:
         pedidos = self._pedidos(cnpjs)
-        competencia = self.competencia or self._competencias_recentes_()[0]
+        competencia = self._resolver_competencia()
         self.competencia_usada = competencia
         self._tortas = 0
+        self._baixou = False
         pasta = self._pasta_zips(competencia)
         for nome in self._nomes_zip():
-            if not (pasta / nome).is_file():
-                raise FileNotFoundError(
-                    f"zip da Receita ausente: {competencia}/{nome} (rode sem --receita-sem-baixar "
-                    f"ou coloque o arquivo em {pasta})")
-            if not zipfile.is_zipfile(pasta / nome):
-                raise RuntimeError(f"zip da Receita corrompido ou incompleto: {competencia}/{nome}")
+            self._garantir_zip(competencia, nome)
         dados = self._filtrar(pasta, set(pedidos), {c[:8] for c in pedidos})
         fatos = self._fatos(dados, pedidos, competencia)
         achados = {f.chave for f in fatos if f.tipo == "empresa"}
+        if self.apagar_zips:
+            for nome in self._nomes_zip():
+                (pasta / nome).unlink(missing_ok=True)
         return ResultadoCnpj(
             fatos=fatos, nao_encontrados=[c for c in pedidos if c not in achados],
             relatorio={"competencia": competencia, "cnpjs_pedidos": len(pedidos),
                        "zips_lidos": len(self._nomes_zip()), "linhas_tortas": self._tortas,
                        "reusado_do_disco": False})
-
-    def _competencias_recentes_(self) -> list[str]:
-        return _competencias_recentes(self.hoje)
