@@ -1,19 +1,21 @@
 # HANDOFF — estado real do projeto
 
-Última revisão: 2026-11-30. Divisão original: fundação e raciocínio (Luis) e produto (Pedro Rodrigues).
+Última revisão: 2026-12-03. Divisão original: fundação e raciocínio (Luis) e produto (Pedro Rodrigues).
 
 ## Estado em 30/11/2026: base nacional no ar
 Desde 30/11/2026 o site e a API de produção cobrem os **513 deputados em exercício** (antes: amostra de 20 deputados de MG).
 - **Cobertura**: votos de 2025 (04/02/2025 a 16/12/2025; 2.041 votações, 428 nominais, 316 com orientação); proposições (PL, PEC, PLP)
   de 2025; despesas da cota (CEAP) de 2023, 2024 e 2025 (609.665 despesas); sanções e emendas da CGU; eleição de 2022 (TSE); PEP do OpenSanctions.
-- **Base publicada**: 1.212 achados em 505 dos 513 deputados (R01 308, R03 24, R04 206, R05 499, R07 175). R02 não gera achado (retira votações
-  simbólicas); R08 não remove nada (sem fonte de processos).
-- **Receita Federal não foi ingerida**: sem dados de empresas e sócios, R06, R06b e R09 (circuito de empresas e sócios) não geram achado.
-  Isso é falta de dado, não ausência de vínculo.
-- **O que ainda não é**: votos só de 2025; só a eleição de 2022; sem Receita; sem fonte de processos; CF e limiares não calibrados;
+- **Base publicada**: 1.253 achados em 506 dos 513 deputados (R01 308, R03 24, R04 206, R05 499, R07 175, R06b 41). R02 não gera achado (retira votações
+  simbólicas); R08 não remove nada (sem fonte de processos). Conferido em produção em 03/12/2026: `/saude` responde `n_deputados: 513`, `n_findings: 1253`.
+- **Receita Federal ingerida em 30/11/2026** dos arquivos mensais do cadastro aberto de CNPJ, competência 2026-11 (foto de nov/2026, sócios atuais):
+  36.751 de 36.752 CNPJs pedidos, 78.588 sócios. A R06b gera 41 indícios (nível baixo, CF 0,34; não são acusação nem prova, e pode haver homônimo).
+  A R06 (confirmada por CPF íntegro) segue sem achado porque o CPF do sócio vem mascarado; a R09 só roda no encadeamento regressivo.
+  Medições e o que não foi verificado: `docs/ampliacao/rodada-nacional.md`, seção "Receita (30/11/2026)".
+- **O que ainda não é**: votos só de 2025; só a eleição de 2022; Receita só da competência 2026-11; sem fonte de processos; CF e limiares não calibrados;
   sem validação com leigos. A R04 compara cada deputado com os 513 (sem separar por estado).
 - **Verificação independente**: 1.030 conferências do CEAP e do governismo recalculadas dos brutos, todas ok (rodada nacional de 27/11/2026).
-- **Não verificado**: tempo de partida a frio e memória da função na Vercel com a base nacional; e2e Playwright e `seo-smoke` com as 513 fichas;
+- **Não verificado**: memória da função na Vercel com a base nacional (partida a frio: 2,6 a 4,7 s medidos no preview, cerca de 0,3 a 0,5 s depois de aquecida); e2e Playwright e `seo-smoke` com as 513 fichas;
   se as 250 proposições listadas e não gravadas são só as sem autor entre os 513; se o dump de votos traz voto de quem não é deputado em exercício.
 - A seção "Resultados na amostra" abaixo e as demais notas de 22 a 26/11/2026 são **histórico da amostra de 20 deputados de MG**.
 
@@ -37,8 +39,8 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 | Regras R01–R09 e R06b | prontas (R09 só no regressivo) |
 | graph/ (projeção, subgrafo, backlinks, afinidade de votos) | pronto |
 | api/ (endpoints GET somente leitura, ver `api/README.md`; RFC 7807, cache por impressão digital do banco) | pronto |
-| Receita em massa (`--rfb-fonte receita`, `ProvedorReceitaMensal`; ver [ingest-nacional](ampliacao/ingest-nacional.md)) | implementada e testada **sem rede** com zips sintéticos; nenhum arquivo real da Receita foi lido por esta implementação, então volume, tempo e memória continuam não medidos |
-| Pipeline nacional (`--nacional`, `make ingest-nacional`/`publicar-nacional`): flags da Câmara, escopo gravado no bruto, `verifica` com CEAP de vários anos | implementado e testado **sem rede**; **nenhuma rodada nacional real foi executada**, então tempo, memória e tamanho do arquivo continuam não medidos (ADR-011, critérios de aceite) |
+| Receita em massa (`--rfb-fonte receita`, `ProvedorReceitaMensal`; ver [ingest-nacional](ampliacao/ingest-nacional.md)) | pronta; rodada real em 30/11/2026 com a competência 2026-11 (32 arquivos, 7,2 GB; 199 s; pico de cerca de 2,0 GB). Só essa competência foi lida |
+| Pipeline nacional (`--nacional`, `make ingest-nacional`/`publicar-nacional`): flags da Câmara, escopo gravado no bruto, `verifica` com CEAP de vários anos | pronto; rodada nacional real em 27/11/2026 (513 deputados), medições em [rodada-nacional](ampliacao/rodada-nacional.md) |
 | DB de amostra (`data/sample/raio_x_sample.duckdb`) | pronto, gerado por `make sample` |
 | web/ (ficha, grafo Cytoscape, perguntar/comparar, glossário) | **pronto**: rotas em `web/src/app` (busca, ficha, grafo, perguntar, comparar, glossário, fontes); lint/test/build e e2e Playwright em desktop e 375px; identidade visual "raio-x" em `web/DESIGN.md` |
 | Relatório e roteiro de apresentação | `docs/relatorio/` (este commit) |
@@ -57,8 +59,8 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
    CPF batem com a origem (hash `origem_sha256` já está registrado). Também pendente: repetir o teste de escala com dados nacionais reais
    (`docs/ampliacao/medicoes.md`, seção 5, é sintético).
 
-8. **Ingest nacional (Onda 4): rodada real feita em 27/11/2026** (513 deputados, sem Receita; medições e o que não foi verificado em `docs/ampliacao/rodada-nacional.md`).
-   Receita: ainda não ingerida (cerca de 8 GB por mês, token do endpoint vindo de terceiro, `robots.txt` com Disallow): decisão aberta. Para repetir a rodada:
+8. **Ingest nacional (Onda 4): rodada real feita em 27/11/2026** (513 deputados; medições e o que não foi verificado em `docs/ampliacao/rodada-nacional.md`).
+   Receita: ingerida em 30/11/2026 (competência 2026-11; ressalvas sobre o endereço dos arquivos em `docs/ampliacao/ingest-nacional.md`). Para repetir a rodada:
    `make ingest-nacional`, `make publicar-nacional`, `make verifica-nacional` (`RAIO_X_DB=$ORIGEM_NACIONAL` e `--anos-ceap $(ANOS_CEAP)`; zip de CEAP que não fecha com o banco,
    seja sobra em disco ou ano que não entrou, sai "não verificado") e `make deploy-check-nacional` (o arquivo nacional, em `data/nacional/`, tem de ser MOVIDO para
    `data/sample/raio_x_publico.duckdb` para ir à Vercel, e a API sobe só pela CLI). Variáveis: `ORIGEM_NACIONAL`, `DESTINO_NACIONAL`, `RELATORIO_NACIONAL`, `ANOS_CEAP`,
