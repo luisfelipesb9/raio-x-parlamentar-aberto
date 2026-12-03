@@ -48,6 +48,7 @@ make deploy-check-nacional # como deploy-check, sobre $DESTINO_NACIONAL
 make publicar-nacional # depois do anterior: motor, varredura de CPF e o arquivo enxuto em $DESTINO_NACIONAL (data/nacional/, não versionado; origem em $ORIGEM_NACIONAL)
 make test     # pytest
 make verifica # recalcula governismo e CEAP dos brutos e confronta com o banco/motor (docs/relatorio/verificacao.md)
+make verifica-publico # confere o banco público enxuto ($DESTINO) contra a origem ($ORIGEM): hash, findings, contagens e ausência de CPF; `-nacional` usa $ORIGEM_NACIONAL e $DESTINO_NACIONAL
 make lint     # ruff
 make dev      # sobe só a API (uvicorn api.main:app --reload); o web roda à parte: `pnpm dev` em web/
 ```
