@@ -31,7 +31,7 @@ const SECOES: { id: Secao | "alertas" | "dados"; titulo: string }[] = [
   { id: "quem", titulo: "Quem é" },
   { id: "vota", titulo: "Como vota" },
   { id: "gasta", titulo: "Quanto gasta" },
-  { id: "dinheiro", titulo: "Para onde mandou dinheiro" },
+  { id: "dinheiro", titulo: "Para onde indicou emendas" },
   { id: "financiou", titulo: "Quem financiou" },
   { id: "alertas", titulo: "Alertas" },
   { id: "dados", titulo: "Dados e verificação" },
@@ -127,7 +127,7 @@ export function Ficha({ perfil: p, findings, grafo }: { perfil: PerfilDeputado; 
             <BlocoGrafo resumo={resumo} bloco={(r) => r.gastos} titulo="Quem mais recebeu da cota" vazio="Não há despesas da cota registradas para este deputado nesta base. Isso não permite concluir nada: a fonte pode ainda não ter sido carregada." rotuloTotal="pago a" unidade="fornecedores" truncado={truncado} />
           </SecaoFicha>
 
-          <SecaoFicha id="dinheiro" titulo="Para onde mandou dinheiro">
+          <SecaoFicha id="dinheiro" titulo="Para onde indicou emendas">
             <p>
               Dinheiro do orçamento que o deputado indicou por <Termo id="emenda">emendas</Termo> (inclui a <Termo id="emenda-pix">emenda Pix</Termo>), por município.
             </p>

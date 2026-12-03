@@ -124,17 +124,17 @@ function Metodo({ c, carregando }: { c: CoberturaResposta | null; carregando: bo
             <Termo id="votos-validos">votos válidos</Termo>, a certeza é multiplicada por {fmtFator.format(R01_FATOR_POUCOS_VOTOS)}.
           </p>
           <p>
-            A janela atual tem <strong>{nOrientadas}</strong> votações em que o governo orientou, e ninguém tem mais votos válidos do que votações na
-            janela. Por isso o <Termo id="nivel-certeza-maximo">nível de certeza máximo</Termo> é <strong>{formataTeto(maximo)}</strong>
+            O <Termo id="janela-votacao">período analisado</Termo> tem <strong>{nOrientadas}</strong> votações em que o governo orientou, e ninguém tem mais votos válidos do que votações no
+            período. Por isso o <Termo id="nivel-certeza-maximo">nível de certeza máximo</Termo> é <strong>{formataTeto(maximo)}</strong>
             {limitado
-              ? ` (o teto enquanto os deputados tiverem poucos votos válidos): nenhum deputado passa disso, por mais claro que seja o padrão. Uma janela maior permite chegar a ${formataTeto(R01_CF_BASE)}, sem mudar nenhuma regra.`
+              ? ` (o teto enquanto os deputados tiverem poucos votos válidos): nenhum deputado passa disso, por mais claro que seja o padrão. Um período maior permite chegar a ${formataTeto(R01_CF_BASE)}, sem mudar nenhuma regra.`
               : "."}
           </p>
         </>
       ) : carregando ? (
-        <Carregando texto="Carregando a janela de votação…" />
+        <Carregando texto="Carregando o período de votações…" />
       ) : (
-        <p>Os números da janela atual não puderam ser carregados. Tente de novo em instantes.</p>
+        <p>Os números do período analisado não puderam ser carregados. Tente de novo em instantes.</p>
       )}
       <p>
         Para entender cada termo, veja o <Link href="/glossario">glossário</Link>.

@@ -126,13 +126,13 @@ function Resultado({ r, pedido, aoPerguntarOutra }: { r: PerguntarResposta; pedi
       <p className="nota">
         <strong>Como ler o número:</strong> o <Termo id="cf">nível de certeza</Termo> (também chamado fator de certeza, CF) mede o quanto o sistema confia na <em>evidência</em>, não
         o tamanho de um problema nem a resposta a um sim/não. Quando vários indícios apontam na mesma direção, as certezas se combinam
-        (método do sistema MYCIN) e o resultado pode passar de 0,40 mesmo que cada indício, sozinho, seja de 0,40 ou menos.
+        (pelo método clássico dos sistemas especialistas) e o resultado pode passar de 0,40 mesmo que cada indício, sozinho, seja de 0,40 ou menos.
       </p>
 
       <h3>Trilha da prova</h3>
       <p className="nota">
         O sistema parte da pergunta e procura quais regras poderiam responder; se uma regra depende de outra conclusão, ela vira um novo
-        passo (<Termo id="guardrail">travas</Termo> incluídas). Cada linha mostra a certeza daquele passo. Com o teclado, use as setas para percorrer a trilha e as setas direita e esquerda para abrir e fechar um passo.
+        passo (<Termo id="guardrail">travas</Termo> incluídas). Cada linha mostra a certeza daquele passo. Com o teclado, use as setas para cima e para baixo para percorrer a trilha e as setas para a direita e para a esquerda para abrir e fechar um passo.
       </p>
       <ArvoreProva trilha={r.trilha} />
       {r.finding_ids.length > 0 && (

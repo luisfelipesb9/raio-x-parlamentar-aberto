@@ -20,7 +20,7 @@ test.describe("busca -> ficha -> 'Como sabemos disso?'", () => {
     await expect(page.getByText(/isto não é acusação/i).first()).toBeVisible();
 
     // seções da ficha, em linguagem simples
-    for (const titulo of ["Quem é", "Como vota", "Quanto gasta", "Para onde mandou dinheiro", "Quem financiou", "Alertas", "Dados e verificação"]) {
+    for (const titulo of ["Quem é", "Como vota", "Quanto gasta", "Para onde indicou emendas", "Quem financiou", "Alertas", "Dados e verificação"]) {
       await expect(page.getByRole("heading", { name: titulo, exact: true })).toBeVisible();
     }
 

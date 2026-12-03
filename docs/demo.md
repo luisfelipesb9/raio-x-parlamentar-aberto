@@ -37,7 +37,7 @@ Só `make seed-demo` gera o banco, sem imprimir as instruções. O banco é recr
 | Ficha, "Quanto gasta" | Carla | **gasto fora do padrão** (R04): combustível ~13x o dos colegas |
 | Ficha, alertas de integridade | Bruno e Elisa | pagamento a **empresa sancionada** (R03); Alice pagou uma empresa com sanção já encerrada e não é alertada |
 | Ficha, "Produção" | Alice, Bruno, Carla, Davi, Fábio | **produção legislativa** (R05); Elisa não tem autoria registrada (falta de dado, não zero) |
-| Ficha, "Para onde mandou dinheiro" | Alice e Carla | **emendas concentradas** onde tiveram mais votos (R07; a de Carla tem ressalva de Emenda Pix); Bruno recebeu proporcional |
+| Ficha, "Para onde indicou emendas" | Alice e Carla | **emendas concentradas** onde tiveram mais votos (R07; a de Carla tem ressalva de Emenda Pix); Bruno recebeu proporcional |
 | Ficha, "Quem financiou" | Davi | doador com o **mesmo nome de um sócio** de empresa que ele pagou (R06b, só indício: o CPF do sócio é mascarado) |
 | Mapa de relações | qualquer um | grafo com partido, votos parecidos, doações, pagamentos, emendas, sociedades e autorias |
 | Comparar, Fontes e método | | comparação lado a lado e a cobertura da base (fonte única `demo_ficticio`) |

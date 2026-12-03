@@ -35,8 +35,8 @@ test.describe("grafo", () => {
     const painel = page.getByRole("complementary", { name: /detalhes do nó/i });
     await expect(painel).toBeVisible();
     await expect(painel.getByRole("heading", { name: alvo.nome })).toBeVisible();
-    await expect(painel.getByRole("heading", { name: /backlinks|quem aponta para/i })).toBeVisible();
-    await expect(painel.getByRole("list", { name: /backlinks/i }).getByRole("listitem").first()).toBeVisible();
+    await expect(painel.getByRole("heading", { name: /ligações|backlinks|quem aponta para/i })).toBeVisible();
+    await expect(painel.getByRole("list", { name: /ligações do nó/i }).getByRole("listitem").first()).toBeVisible();
   });
 
   test("lista alternativa dos nós é navegável por teclado e seleciona o nó", async ({ page, request }) => {

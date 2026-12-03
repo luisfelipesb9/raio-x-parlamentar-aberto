@@ -66,7 +66,7 @@ const REGRAS: Record<string, string> = {
   R06: "Doador que é sócio de fornecedor (identidade confirmada)",
   R06b: "Doador que pode ser sócio de fornecedor (indício)",
   R07: "Emendas concentradas onde teve mais votos",
-  R09: "Atenção da fiscalização (combina outros sinais)",
+  R09: "Sinais que merecem um olhar mais atento (combina outros sinais)",
 };
 
 export const nomeRegra = (regra: string): string => REGRAS[regra] ?? `Regra ${regra}`;

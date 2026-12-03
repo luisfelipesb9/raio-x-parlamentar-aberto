@@ -342,7 +342,7 @@ export function GrafoView({ centro }: { centro: string }) {
               {noSel ? (
                 <PainelNo key={noSel.id} no={noSel} centro={centro} nosPorId={nosPorId} onSelecionar={selecionarEMostrar} onCentralizar={(id) => router.push(`/grafo?centro=${encodeURIComponent(id)}`)} />
               ) : (
-                <p className="nota painel-vazio">Nenhum nó selecionado. Selecione um nó no mapa ou na lista para ver atributos e backlinks.</p>
+                <p className="nota painel-vazio">Nenhum nó selecionado. Selecione um nó no mapa ou na lista para ver atributos e ligações.</p>
               )}
             </div>
         </>
@@ -469,7 +469,7 @@ function PainelNo({ no, centro, nosPorId, onSelecionar, onCentralizar }: { no: G
       </div>
 
       <h3>
-        <Termo id="backlink">Backlinks</Termo>: todas as ligações deste nó
+        <Termo id="backlink">Ligações</Termo>: todas as que chegam a este nó ou saem dele
       </h3>
       {estado.status === "carregando" && <Carregando texto="Buscando ligações…" />}
       {estado.status === "erro" && <ErroApi erro={estado.erro} onTentarDeNovo={recarregar} />}
@@ -502,7 +502,7 @@ function ListaLigacoes({ titulo, curto, itens, no, nosPorId, onSelecionar }: { t
       <h4>
         {titulo} ({itens.length})
       </h4>
-      <ul className="backlinks" aria-label={`Backlinks do nó: ${curto}`}>
+      <ul className="backlinks" aria-label={`Ligações do nó: ${curto}`}>
         {(todos ? itens : itens.slice(0, MAX_BACKLINKS)).map((b, i) => {
           const valor = valorDaAresta(b.aresta.relacao, b.aresta.peso);
           const certeza = certezaDaAresta(b.aresta.cf);
