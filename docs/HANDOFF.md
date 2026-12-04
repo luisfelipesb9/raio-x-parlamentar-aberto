@@ -94,13 +94,19 @@ Escopo da amostra: 2.083 emendas ligadas (o total global da CGU é 37.297 ligada
 
 - **`make verifica-publico`** (`scripts/verifica_publico.py`; `make verifica-publico-nacional` para o nacional): roda **no banco público**, que não
   tem as despesas cruas, e o compara com a origem pseudonimizada de onde saiu (`ORIGEM` e `DESTINO`, as mesmas variáveis do `make publicar`).
-  Confere: o sha256 do arquivo de origem contra `publicacao_meta.origem_sha256`; `finding` do público contra a origem (ids e conteúdo: cf, payload,
-  explicação); `inferencia` contra os findings da origem; as contagens de `publicacao_meta` (fatos por tipo, `n_fatos_origem`, `n_deputados`,
-  `n_findings`, janela de votos, cobertura por fonte) contra a origem, e `fatos_publicados_por_tipo`, `n_nos` e `n_arestas` contra o próprio arquivo
-  público; e a ausência de CPF íntegro no público (a varredura de `ingest.varredura`, sem imprimir valor nem chave). Sai com código 1 em
-  divergência e 2 se um dos arquivos não existir. Chave que falta em `publicacao_meta` vira "não verificado" (não reprova, não vira ok); público
-  que não foi gerado por `make publicar` é divergência. Não importa `engine`, `graph`, `api` nem `publicar`: lê os dois bancos e só.
-  **Limite:** prova que o público é fiel à origem (e que não vazou CPF), não que a origem é fiel ao bruto: isso continua sendo o `make verifica`.
+  Sai com 1 em divergência e com 2 se um dos arquivos não existir ou não for um banco DuckDB legível. **O que confere:**
+  (a) o público tem exatamente as 8 tabelas esperadas (tabela ou view a mais, ou a menos, diverge);
+  (b) o sha256 do arquivo de origem bate com `publicacao_meta.origem_sha256`, e todas as chaves que o `publicar` sempre grava estão no meta (chave ausente é divergência);
+  (c) `finding` do público tem as mesmas linhas da origem, como multiconjunto (duplicata diverge) e com o conteúdo inteiro (cf, payload e explicação comparados como JSON);
+  (d) `inferencia` tem os mesmos findings, com o payload inteiro menos as `evidencias`, que o `publicar` tira de propósito;
+  (e) os fatos dos `tipos_integrais` do meta são idênticos aos da origem (contagem e resumo por tipo; em divergência cita ids), salvo o voto de votação não nominal, que o
+  `publicar` corta de propósito; os demais fatos do público existem idênticos na origem, são citados como evidência por algum finding (senão estão "fora do corte") e toda evidência dos findings tem o fato no público;
+  (f) as contagens do meta batem com a origem (fatos por tipo, total, deputados, findings, janela de votos, cobertura por fonte) e `fatos_publicados_por_tipo`, `n_nos` e `n_arestas` batem com o arquivo público;
+  (g) nenhum CPF íntegro no público (a varredura de `ingest.varredura`). Ids citados na saída passam pelo detector de CPF e são mascarados.
+  **O que NÃO confere (sai como "não verificado" na tabela, não como ok):** o conteúdo de `graph_node` e `graph_edge` (só a contagem; recalcular o grafo exigiria `graph.project`, que o
+  verificador não importa para ficar independente) e o de `entity_link` e `entity_ambiguity` (só passam pela varredura de CPF). Limites que continuam: a janela de votos e a cobertura por fonte usam os mesmos
+  métodos do `Store` que o `publicar` (um erro neles apareceria dos dois lados); o resumo dos fatos é um hash de 64 bits do DuckDB, que detecta alteração mas não impede quem refaça o arquivo e o meta juntos;
+  e o sha256 só amarra o arquivo de origem informado ao `publicar`. **Não prova que a origem é fiel ao bruto** (isso é do `make verifica`) **nem que o grafo foi calculado certo.**
 
 ## Operação e privacidade
 - A base de amostra **não é versionada**: contém CPF de terceiros (minimização, LGPD). Gere com `make sample`.

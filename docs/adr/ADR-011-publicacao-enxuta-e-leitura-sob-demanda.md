@@ -66,9 +66,11 @@ passar de **10 s**. Qualquer custo exige novo ok do dono do projeto.
 
 ## Consequências
 - O banco público deixa de ser reprodutível por `make verifica` sozinho (faltam as despesas cruas): `verifica` continua rodando
-  no banco de trabalho completo (a origem pseudonimizada). Para o público há `make verifica-publico` (`scripts/verifica_publico.py`): confere
-  que o hash da origem, os findings, a `inferencia`, as contagens de `publicacao_meta` e a ausência de CPF íntegro batem com a origem de onde o
-  arquivo saiu, e sai com 1 se não baterem. Prova que o público é fiel à origem; que a origem é fiel ao bruto continua sendo do `make verifica`.
+  no banco de trabalho completo (a origem pseudonimizada). Para o público há `make verifica-publico` (`scripts/verifica_publico.py`), que confere, contra
+  a origem de onde o arquivo saiu: as tabelas do arquivo, o hash da origem, os findings e a `inferencia` (conteúdo inteiro), os fatos dos tipos integrais
+  (conteúdo) e os demais fatos (idênticos à origem, citados por evidência), as contagens de `publicacao_meta` e a ausência de CPF íntegro; sai com 1 se divergir.
+  **Não confere** o conteúdo de `graph_node`/`graph_edge` (só a contagem) nem o de `entity_link`/`entity_ambiguity` (só a varredura de CPF), e a janela de votos
+  e a cobertura usam os mesmos métodos do `Store` que o `publicar`. Que a origem é fiel ao bruto continua sendo do `make verifica`.
 - Menos dado pessoal publicado (minimização, LGPD): despesas e doações que não sustentam achado ficam só no banco local.
   Quem quiser tudo reproduz com `make ingest` (código aberto).
 - Mudança de arquitetura em `repo/`, `api/`, nova pasta `publicar/` e `Makefile`; migração do banco público atual por regeneração.
