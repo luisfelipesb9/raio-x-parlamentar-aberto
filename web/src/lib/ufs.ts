@@ -9,3 +9,13 @@ export const NOMES_UF: Readonly<Record<string, string>> = {
 export function nomeDaUf(sigla: string): string | null {
   return NOMES_UF[sigla.trim().toUpperCase()] ?? null;
 }
+
+/**
+ * Rótulo acessível do link de uma UF: começa pela sigla que aparece na tela e traz o nome por extenso.
+ * A sigla vem primeiro, e não entre parênteses, porque o axe e alguns leitores ignoram parênteses ao
+ * conferir se o texto visível está no nome (WCAG 2.5.3, Rótulo no nome).
+ */
+export function rotuloUf(sigla: string): string | undefined {
+  const nome = nomeDaUf(sigla);
+  return nome ? `${sigla.trim().toUpperCase()}, ${nome}` : undefined;
+}

@@ -6,7 +6,10 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "paths": { "@playwright/test": ["../../web/node_modules/@playwright/test"] }
+    "paths": {
+      "@playwright/test": ["../../web/node_modules/@playwright/test"],
+      "@axe-core/playwright": ["../../web/node_modules/@axe-core/playwright"]
+    }
   },
   "include": ["*.ts"]
 }

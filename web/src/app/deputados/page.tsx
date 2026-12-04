@@ -5,7 +5,7 @@ import { AvisoNaoAcusacao } from "@/components/Aviso";
 import type { DeputadoResumo } from "@/types/contracts";
 import { agrupaPorUf } from "@/lib/deputados-lista";
 import { canonical } from "@/lib/seo";
-import { nomeDaUf } from "@/lib/ufs";
+import { rotuloUf } from "@/lib/ufs";
 import { servidorTodosDeputados } from "@/lib/server-api";
 
 /** ISR de uma hora (literal exigido pelo Next; igualdade com REVALIDAR_SEGUNDOS é checada em isr-literal.test.ts). */
@@ -36,12 +36,6 @@ async function carrega(): Promise<DeputadoResumo[]> {
     await connection();
     throw e;
   }
-}
-
-/** Rótulo acessível do link do índice: contém a sigla visível (WCAG 2.5.3) e o nome por extenso. */
-function rotuloUf(uf: string): string | undefined {
-  const nome = nomeDaUf(uf);
-  return nome ? `${nome} (${uf})` : undefined;
 }
 
 export default async function ListaDeputados() {
