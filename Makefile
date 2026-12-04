@@ -31,8 +31,8 @@ publicar:
 	mkdir -p $(dir $(DESTINO))
 	rm -f $(DESTINO) $(DESTINO).wal
 	uv run python -m publicar --origem $(ORIGEM) --destino $(DESTINO)
-# Confere o banco enxuto (DESTINO) contra a origem de onde saiu (ORIGEM): hash da origem, findings, inferência, contagens
-# do `publicacao_meta` e ausência de CPF íntegro. Roda no público, que não tem as despesas cruas (o `verifica` roda na origem).
+# Confere o banco enxuto (DESTINO) contra a origem de onde saiu (ORIGEM): tabelas, hash da origem, findings, inferência, fatos, contagens
+# do `publicacao_meta` e ausência de CPF íntegro (o conteúdo do grafo e dos vínculos não é comparado). Roda no público, que não tem as despesas cruas (o `verifica` roda na origem).
 # Sai com 1 em divergência. Rode logo depois do `publicar`, antes do deploy, com a mesma ORIGEM.
 verifica-publico:
 	uv run python -m scripts.verifica_publico --origem $(ORIGEM) --publico $(DESTINO)
