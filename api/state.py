@@ -35,7 +35,7 @@ from api.schemas import (
 )
 from contracts import CONTRACT_VERSION, Explanation, Fact, Finding, GraphEdge, GraphNode
 from engine import backward, forward, proveniencia
-from engine.factbase import FactBase
+from engine.factbase import TIPOS_FORA_DO_MOTOR, FactBase
 from engine.forward import InferenceResult
 from engine.predicates import GUARDRAILS
 from engine.rules import Rule, load_rules
@@ -216,7 +216,7 @@ class AppState:
         return sorted(findings, key=lambda x: (-x.cf, x.id))
 
     def _construir(self, store: Store) -> Snapshot:
-        facts = store.load_facts()
+        facts = store.load_facts(excluir_tipos=TIPOS_FORA_DO_MOTOR)
         findings = self._com_proveniencia(
             [Finding.model_validate_json(r[0]) for r in
              store.con.execute("SELECT payload FROM finding").fetchall()], facts)

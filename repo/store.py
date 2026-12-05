@@ -111,9 +111,12 @@ class Store:
         return Fact(tipo=r[0], chave=r[1], atributos=json.loads(r[2]), fonte=r[3],
                     id_oficial=r[4], url=r[5], coletado_em=r[6])
 
-    def load_facts(self) -> list[Fact]:
+    def load_facts(self, excluir_tipos: Collection[str] = ()) -> list[Fact]:
+        """Todos os fatos, menos os dos `excluir_tipos` (para o motor não carregar o que nenhuma regra usa)."""
+        tipos = list(excluir_tipos)
         rows = self.con.execute(
             "SELECT tipo, chave, atributos, fonte, id_oficial, url, coletado_em FROM fact"
+            + (f" WHERE tipo NOT IN ({','.join('?' * len(tipos))})" if tipos else ""), tipos
         ).fetchall()
         return [self._fato(r) for r in rows]
 
@@ -432,7 +435,8 @@ class Store:
         return [self._fato(r) for r in rows]
 
     def frentes_do_deputado(self, deputado_id: str) -> list[Fact]:
-        """Fatos `frente` de um deputado (participação em frentes parlamentares), por título."""
+        """Fatos `frente` de um deputado (participação em frentes parlamentares). A ordem do SQL é
+        binária; quem exibe (a API) reordena sem acento nem caixa."""
         rows = self.con.execute(
             "SELECT tipo, chave, atributos, fonte, id_oficial, url, coletado_em FROM fact "
             "WHERE tipo = 'frente' AND json_extract_string(atributos, '$.deputado_id') = ? "

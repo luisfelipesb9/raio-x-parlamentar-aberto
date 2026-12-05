@@ -15,7 +15,7 @@ from typing import Any
 
 from contracts import CONTRACT_VERSION, Finding
 from engine import forward
-from engine.factbase import FactBase
+from engine.factbase import TIPOS_FORA_DO_MOTOR, FactBase
 from engine.rules import load_rules
 from graph import project, sal_do_ambiente
 from ingest.varredura import varrer_banco
@@ -120,7 +120,7 @@ def publicar(origem: Path | str, destino: Path | str, *, sal_id: str | None = No
 
     src = Store(origem, read_only=True)
     try:
-        fatos, findings = src.load_facts(), src.load_findings()
+        fatos, findings = src.load_facts(excluir_tipos=TIPOS_FORA_DO_MOTOR), src.load_findings()
         nos, arestas = project(fatos, findings, sal_id=sal, hoje=hoje)  # sobre os fatos COMPLETOS
         resultado = forward.run(FactBase(fatos), load_rules())
         _conferir_findings(findings, resultado.findings)
