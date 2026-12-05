@@ -92,7 +92,20 @@ def test_descartes_sao_contados_por_motivo():
                            "evento_desconhecido": 1,    # 9999 não está em eventos-2025
                            "linha_invalida": 2,         # deputado vazio e "abc"
                            "repetida": 1,               # 9001/204351 duas vezes
-                           "deputado_fora_do_escopo": 0}
+                           "deputado_fora_do_escopo": 0,
+                           # não é descarte: quantos eventos encerrados a janela tinha (9001, 9002 e 9006, que não tem presença),
+                           # para o pipeline desconfiar de "janela com eventos e zero presenças"
+                           "eventos_encerrados_na_janela": 3}
+
+
+@pytest.mark.parametrize("situacao", [" Encerrada", "ENCERRADA (Final)", "encerrada (termo) ", "Encerrada"])
+def test_situacao_do_evento_e_comparada_sem_espaco_nem_caixa(tmp_path, situacao):
+    eventos = tmp_path / "eventos-2025.csv"
+    eventos.write_text(EVENTOS.read_text(encoding="utf-8").replace('"Encerrada";', f'"{situacao}";', 1),
+                       encoding="utf-8")
+    presencas, descartadas = presencas_do_lote([eventos], [ORGAOS], [PRESENCA], *Q1)
+    assert ("9001", "204355") in _pares(presencas)  # o evento 9001 é o da primeira linha trocada
+    assert descartadas["evento_nao_encerrado"] == 2  # só 9003 e 9004, como antes
 
 
 def test_evento_cancelado_nao_gera_presenca_mesmo_com_linha_no_arquivo():

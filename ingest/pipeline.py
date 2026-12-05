@@ -316,20 +316,39 @@ class Pipeline:
         raw = src.fetch_presenca_frentes(**montar_kwargs(src.fetch_presenca_frentes, pedido))
         fatos = src.normalize({k: raw[k] for k in ("presencas", "frentes") if k in raw})
         de_escopo = {"deputado_id": self.escopo} if self.escopo is not None else {}
+        alertas: list[str] = []
         if o.incluir_presenca:
             presencas = [f for f in fatos if f.tipo == "presenca"
                          and self._no_escopo(f.atributos.get("deputado_id"))]
-            self.store.delete_facts("presenca", fonte=FONTE_CAMARA, onde=de_escopo,
-                                    data_entre=(o.janela_inicio, o.janela_fim))
-            self._gravar(presencas)
+            eventos = (raw.get("descartadas", {}).get("presenca") or {}).get(
+                "eventos_encerrados_na_janela", 0)
+            if not presencas and eventos:
+                # a janela tinha eventos encerrados e nenhuma presença chegou: arquivo ou formato
+                # mudado, não ausência. Apagar aqui destruiria o que já está no banco.
+                alertas.append(f"presença: {eventos} evento(s) encerrado(s) na janela e nenhuma "
+                               "presença lida para o escopo; o que já estava gravado foi mantido")
+            else:
+                self.store.delete_facts("presenca", fonte=FONTE_CAMARA, onde=de_escopo,
+                                        data_entre=(o.janela_inicio, o.janela_fim))
+                self._gravar(presencas)
             self.relatorio["camara"]["presencas"] = len(presencas)
         if o.incluir_frentes:
             frentes = [f for f in fatos if f.tipo == "frente"
                        and self._no_escopo(f.atributos.get("deputado_id"))]
-            self.store.delete_facts("frente", fonte=FONTE_CAMARA,
-                                    onde={**de_escopo, "legislatura": [LEGISLATURA_PADRAO]})
-            self._gravar(frentes)
+            if not frentes:
+                # frente vazia nunca é legítima (centenas por deputado): provável mudança no arquivo
+                # (ex.: coluna da legislatura). Mantém o que havia em vez de apagar.
+                alertas.append("frentes: nenhuma frente da legislatura "
+                               f"{LEGISLATURA_PADRAO} lida para o escopo (o formato do arquivo "
+                               "mudou?); o que já estava gravado foi mantido")
+            else:
+                self.store.delete_facts("frente", fonte=FONTE_CAMARA,
+                                        onde={**de_escopo, "legislatura": [LEGISLATURA_PADRAO]})
+                self._gravar(frentes)
             self.relatorio["camara"]["frentes"] = len(frentes)
+        for a in alertas:
+            self.log(f"    ATENÇÃO: {a}")
+        self.relatorio["camara"]["lote_alertas"] = alertas
         self.relatorio["camara"]["lote_descartadas"] = raw.get("descartadas", {})
 
     def _proposicoes(self, src: Any) -> None:

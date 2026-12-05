@@ -40,26 +40,30 @@ Pontos que mudam o desenho:
    - Pausa entre arquivos e nova tentativa em 429, 5xx e erro de rede (`Retry-After` respeitado), como no resto do plugin. Arquivo truncado ou sem coluna é erro com o nome do arquivo.
    - Presença: só evento encerrado, dentro da janela de votos (`--janela-inicio`/`--janela-fim`). Cancelado, por acontecer, fora da janela, sem registro no arquivo de eventos,
      linha malformada, repetida e deputado fora do escopo são descartados e **contados por motivo** no relatório (`lote_descartadas`).
+   - A situação do evento é comparada sem espaço nem caixa (`strip().casefold()`), então " Encerrada" e "ENCERRADA (Final)" contam.
    - Frentes: só a legislatura 57 (`LEGISLATURA_PADRAO`), os deputados do escopo.
+   - **Resultado vazio não apaga.** Frente vazia nunca é legítima (centenas por deputado): se nenhuma frente do escopo for lida (ex.: a Câmara muda `deputado_.idLegislatura`), o pipeline mantém o que já estava gravado, escreve `ATENÇÃO` no log e põe o motivo em `camara.lote_alertas`. O mesmo vale para a presença quando a janela tinha eventos encerrados (`eventos_encerrados_na_janela` > 0) e nenhuma presença chegou; janela sem nenhum evento encerrado (recesso) é vazia de verdade e recarrega normalmente.
+   - A recarga (apagar o recorte e regravar) **não é atômica**, como no resto do pipeline: uma queda entre o `delete` e a gravação deixa o recorte vazio até repetir a rodada (idempotente).
    - Flags opt-in no pipeline: `--incluir-presenca` e `--incluir-frentes`. Recarga cirúrgica: a presença apaga só a janela pedida (`delete_facts(data_entre=)`), as frentes só a legislatura.
      `make ingest-nacional ARGS="--incluir-presenca --incluir-frentes"` (o Makefile não muda).
-4. **Banco público**: `frente` entra em `TIPOS_INTEGRAIS` (a ficha lista as frentes do deputado); `presenca` **não vai**, só é contada em `publicacao_meta` e na cobertura.
+4. **O motor não carrega `presenca`.** Nenhuma regra a usa e são ~110 mil fatos por ano: `engine.run`, `publicar` e o snapshot do banco de trabalho da API leem os fatos sem os tipos de `engine.factbase.TIPOS_FORA_DO_MOTOR` (`("presenca",)`). Os findings não mudam (teste); outro teste falha se uma regra ou predicado passar a citar `presenca`, para tirar o tipo da lista.
+5. **Banco público**: `frente` entra em `TIPOS_INTEGRAIS` (a ficha lista as frentes do deputado); `presenca` **não vai**, só é contada em `publicacao_meta` e na cobertura.
    Motivos: nenhuma regra nem a API usa a linha crua; a linha crua convida a um "ranking de faltas" que a presença registrada não sustenta (ver a proposta);
    e o custo cresce por ano. O limite de 80 MB do ADR-011 **não** obriga a decisão (ver o volume abaixo). Quando houver regra de assiduidade, ela publica um
    **agregado** (por deputado e ano, por tipo de evento), em tabela própria e com ADR própria, nunca a linha.
-5. **API**: `GET /deputados/{id}/frentes` (paginado, ordem de título, com uma nota de que constar numa frente não mede atuação). Não há endpoint de presença.
-6. **Regra de assiduidade: só proposta**, em `docs/regras/proposta-assiduidade.md`. Nenhum predicado, regra ou finding nasce deste ADR.
+6. **API**: `GET /deputados/{id}/frentes` (paginado, ordem de título sem acento nem caixa, como `/deputados`, com uma nota de que constar numa frente não mede atuação). Não há endpoint de presença.
+7. **Regra de assiduidade: só proposta**, em `docs/regras/proposta-assiduidade.md`. Nenhum predicado, regra ou finding nasce deste ADR.
 
 ## Volume (estimativas rotuladas; a ingestão nacional real não foi rodada)
 - Presença: ~110 mil linhas em 2025 (estimado: 17.357.896 bytes ÷ 157,7 bytes por linha, média de uma fatia de 2 MB do meio do arquivo). Para os 513 deputados, da ordem de 100 mil por ano; uma legislatura inteira passaria de 400 mil.
 - Frentes da legislatura 57: ~65 mil linhas (24,6 MB ÷ ~375 bytes por linha vistos nos primeiros 3 MB), para os 878 que passaram pela legislatura; da ordem de 39 mil para os 513 em exercício (proporção, não medida).
 - Download: ~20 MB por ano de janela para a presença e **98 MB** para as frentes (o arquivo é um só e muda todo dia; `--reusar-dumps` o reaproveita do disco).
-- Memória: `forward.run`, `publicar` e o snapshot do banco de trabalho carregam todos os fatos. A base nacional tem ~1,05 M fatos (ADR-011 mediu ≈ 4,1 KB por fato no snapshot): cada ano de presença soma cerca de 10% de fatos. Não medido aqui; por isso a coleta é opt-in e a janela padrão continua sendo a das votações.
+- Memória: a base nacional tem ~1,05 M fatos (ADR-011 mediu ≈ 4,1 KB por fato no snapshot): cada ano de presença soma cerca de 10% de fatos no banco. O motor, o `publicar` e o snapshot do banco de trabalho **não** os carregam (decisão 4), então o custo ficou no disco e no ingest. Os demais caminhos que leem todos os fatos (`ingest.varredura`, `scripts/escala_sintetica.py`) continuam lendo. Não medido aqui; a coleta é opt-in e a janela padrão continua sendo a das votações.
 - Banco público, **medição sintética** (fatos gerados, repetitivos, o que favorece a compressão do DuckDB; o real tende a ficar acima): frente 39 mil linhas +1,8 MB; 66 mil linhas +3,4 MB; presença 110 mil linhas +4,7 MB. A base pública nacional medida é de 35,1 MB (limite de 80 MB): as frentes cabem com folga, e a presença crua também caberia por um ano, mas não por quatro.
 
 ## Alternativas descartadas
 - **API v2 por evento e por frente**: milhares de chamadas, 429.
-- **Publicar a presença crua**: ver a decisão 4; fica aberta a um agregado.
+- **Publicar a presença crua**: ver a decisão 5; fica aberta a um agregado.
 - **Fato `evento` próprio**: a presença já carrega tipo, data e órgãos; o denominador de uma regra (eventos possíveis) pode ser derivado das próprias presenças, ou ganhar o fato quando a regra existir.
 - **`frentes.csv` (cadastro das frentes)**: o título já vem no arquivo de deputados; o resto (situação em texto livre, coordenador, site) não é usado.
 - **Presença de evento por `/eventos/{id}/orgaos`**: o arquivo `eventosOrgaos` entrega o mesmo em lote.

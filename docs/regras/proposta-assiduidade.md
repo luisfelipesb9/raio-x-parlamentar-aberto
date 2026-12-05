@@ -80,7 +80,7 @@ limitacoes:
 
 ## O que seria preciso para implementar
 1. Resolver a pergunta (1) com a Câmara e, de preferência, ingerir licenças e posse.
-2. Decidir o agregado publicável (ADR própria): por deputado e ano, sem a linha crua (ADR-014, decisão 4).
+2. Decidir o agregado publicável (ADR própria): por deputado e ano, sem a linha crua (ADR-014, decisão 5).
 3. Escrever predicado e guardrails com teste de caso positivo, negativo e de cada guardrail (CONTRIBUTING).
 4. Comparar com os números de frequência que a própria Câmara publica no portal, se existirem, e com a validação de leigos e especialistas já prevista no roteiro.
 5. Revisar a linguagem com quem não é do projeto antes de qualquer exibição na ficha.

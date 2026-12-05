@@ -36,6 +36,7 @@ class CamaraFalsa(Source):
     # o que a próxima chamada devolve (o teste troca para simular outra coleta)
     presencas: ClassVar[list[dict]] = []
     frentes: ClassVar[list[dict]] = []
+    extra_presenca: ClassVar[dict] = {}  # acrescenta chaves a descartadas["presenca"]
 
     def fetch(self, legislatura=57, data_inicio="x", data_fim="y", max_votacoes=None):
         return {"deputados": [{"id": 1}, {"id": 2}, {"id": 3}]}
@@ -49,7 +50,7 @@ class CamaraFalsa(Source):
         raw: dict = {"descartadas": {}}
         if incluir_presenca:
             raw["presencas"] = list(self.presencas)
-            raw["descartadas"]["presenca"] = {"evento_nao_encerrado": 3}
+            raw["descartadas"]["presenca"] = {"evento_nao_encerrado": 3, **self.extra_presenca}
         if incluir_frentes:
             raw["frentes"] = list(self.frentes)
             raw["descartadas"]["frente"] = {"linha_invalida": 1}
@@ -67,17 +68,18 @@ class CamaraFalsa(Source):
 @pytest.fixture(autouse=True)
 def _limpa():
     CamaraFalsa.chamadas = []
+    CamaraFalsa.extra_presenca = {}
     CamaraFalsa.presencas = [_pres("e1", "1"), _pres("e1", "2"), _pres("e1", "3"),
                              _pres("e2", "1"), _pres("e9", "999")]  # 999 não é deputado conhecido
     CamaraFalsa.frentes = [_frente("f1", "1"), _frente("f1", "2", "Coordenador"),
                            _frente("f2", "3"), _frente("f3", "999")]
 
 
-def _rodar(store: Store | None = None, **kw):
+def _rodar(store: Store | None = None, log=None, **kw):
     store = store or Store(":memory:")
     rel = Pipeline(store, Opcoes(fontes=("camara",), janela_inicio=JANELA[0], janela_fim=JANELA[1],
                                  **kw), registry={"camara": CamaraFalsa},
-                   log=lambda _: None).executar()
+                   log=log or (lambda _: None)).executar()
     return store, rel
 
 
@@ -185,3 +187,54 @@ def test_presenca_de_outra_fonte_nao_e_apagada():
                              atributos={"deputado_id": "1", "data": "2025-03-10"})])
     _rodar(store, incluir_presenca=True)
     assert "x:1" in {f.chave for f in store.facts_by_tipo("presenca")}
+
+
+# ---------- resultado vazio que não é legítimo: não apaga o que já estava no banco ----------
+
+def _com_dados_antigos() -> Store:
+    store, _ = _rodar(incluir_presenca=True, incluir_frentes=True)
+    return store
+
+
+def test_frentes_vazias_nao_apagam_as_que_ja_estavam_e_o_relatorio_avisa():
+    store = _com_dados_antigos()
+    CamaraFalsa.frentes = []  # ex.: a Câmara mudou a coluna da legislatura e nada casou
+    logs: list[str] = []
+    _, rel = _rodar(store, log=logs.append, incluir_frentes=True)
+    assert {f.chave for f in store.facts_by_tipo("frente")} == {"f1:1", "f1:2", "f2:3"}
+    assert any("ATENÇÃO" in ln and "frentes" in ln for ln in logs)
+    assert rel["camara"]["frentes"] == 0
+    assert any("frentes" in a for a in rel["camara"]["lote_alertas"])
+
+
+def test_frentes_que_nao_casam_com_nenhum_deputado_do_escopo_tambem_nao_apagam():
+    store = _com_dados_antigos()
+    CamaraFalsa.frentes = [_frente("f9", "999")]  # só gente fora do escopo
+    _, rel = _rodar(store, incluir_frentes=True)
+    assert len(store.facts_by_tipo("frente")) == 3
+    assert rel["camara"]["lote_alertas"]
+
+
+def test_janela_com_eventos_encerrados_e_zero_presencas_nao_apaga_nem_passa_batido():
+    store = _com_dados_antigos()
+    CamaraFalsa.presencas = []
+    CamaraFalsa.extra_presenca = {"eventos_encerrados_na_janela": 40}
+    logs: list[str] = []
+    _, rel = _rodar(store, log=logs.append, incluir_presenca=True)
+    assert len(store.facts_by_tipo("presenca")) == 4
+    assert any("ATENÇÃO" in ln and "presença" in ln for ln in logs)
+    assert any("presença" in a for a in rel["camara"]["lote_alertas"])
+
+
+def test_janela_sem_nenhum_evento_encerrado_e_vazia_de_verdade_e_apaga_o_velho():
+    store = _com_dados_antigos()
+    CamaraFalsa.presencas = []
+    CamaraFalsa.extra_presenca = {"eventos_encerrados_na_janela": 0}  # ex.: recesso
+    _, rel = _rodar(store, incluir_presenca=True)
+    assert store.facts_by_tipo("presenca") == []
+    assert rel["camara"]["lote_alertas"] == []
+
+
+def test_rodada_normal_nao_gera_alerta():
+    _, rel = _rodar(incluir_presenca=True, incluir_frentes=True)
+    assert rel["camara"]["lote_alertas"] == []

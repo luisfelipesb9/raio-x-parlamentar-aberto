@@ -193,7 +193,9 @@ def create_app(db_path: str | Path | None = None, *, store: Store | None = None,
         """Frentes parlamentares de que o deputado participa, em ordem de título (contexto, sem achado)."""
         if deputado_id not in state.snapshot().deputados:
             raise HTTPException(404, f"Deputado {deputado_id} não encontrado.")
-        todas = state.frentes(deputado_id)
+        # mesma ordem da lista de deputados: sem acento nem caixa (o SQL ordena em binário)
+        todas = sorted(state.frentes(deputado_id),
+                       key=lambda f: (normaliza_nome(f.atributos.get("titulo")), f.chave))
         ini = (page - 1) * page_size
         itens = [FrenteDoDeputado(
             frente_id=f.atributos.get("frente_id") or f.id_oficial, titulo=f.atributos.get("titulo") or "",

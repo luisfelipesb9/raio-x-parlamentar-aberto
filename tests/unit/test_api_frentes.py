@@ -34,13 +34,16 @@ def bancos(tmp_path_factory):
     seed_demo.gerar(origem)
     s = Store(origem)
     deps = [f.chave for f in s.facts_by_tipo("deputado")]
-    com, outro, sem = deps[0], deps[1], deps[2]
+    com, outro, sem, acentos = deps[0], deps[1], deps[2], deps[3]
     s.upsert_facts([_frente(n, com) for n in range(120, 0, -1)]  # 120: mais de uma página
                    + [_frente(500, com, "coordenador", "Frente Acentuada Ç")]
-                   + [_frente(1, outro)])
+                   + [_frente(1, outro)]
+                   + [_frente(n, acentos, titulo=t) for n, t in
+                      enumerate(["Zeta", "Beta", "alfa", "Ágata", "Ébano"], start=700)])
     s.con.close()
     publicar(origem, destino, hoje=date.today())
-    return {"origem": origem, "publico": destino, "com": com, "outro": outro, "sem": sem}
+    return {"origem": origem, "publico": destino, "com": com, "outro": outro, "sem": sem,
+            "acentos": acentos}
 
 
 @pytest.fixture(params=["origem", "publico"])
@@ -91,6 +94,11 @@ def test_paginacao_ordem_por_titulo_e_total(client, bancos):
     assert titulos[0] == "Frente 001" and titulos[-1] == "Frente Acentuada Ç"
     coordenadas = [i for i in p2["items"] if i["papel"] == "coordenador"]
     assert [i["frente_id"] for i in coordenadas] == ["500"]
+
+
+def test_ordem_por_titulo_ignora_acento_e_caixa_como_a_lista_de_deputados(client, bancos):
+    titulos = [i["titulo"] for i in client.get(f"/deputados/{bancos['acentos']}/frentes").json()["items"]]
+    assert titulos == ["Ágata", "alfa", "Beta", "Ébano", "Zeta"]  # em ordem binária seria Beta, Zeta, alfa, ...
 
 
 def test_page_size_acima_do_limite_e_422(client, bancos):

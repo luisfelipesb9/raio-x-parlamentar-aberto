@@ -174,3 +174,65 @@ def test_do_download_ao_fato_rastreavel(raw_dir):
     fatos = fonte.normalize(fonte.fetch_presenca_frentes(**Q1))
     assert {f.tipo for f in fatos} == {"presenca", "frente"} and len(fatos) == 8
     assert all(f.fonte == "camara_api_v2" and f.id_oficial and f.url for f in fatos)
+
+
+# ---------- download que cai no meio: nada de .part nem de arquivo pela metade ----------
+
+class _CorpoQueCai(httpx.SyncByteStream):
+    """Entrega um pedaço e então falha, como uma conexão que cai no meio do arquivo."""
+
+    def __init__(self, erro: Exception):
+        self.erro = erro
+
+    def __iter__(self):
+        yield b'"id";"uri"\n"1";"x"\n'
+        raise self.erro
+
+
+def _site_que_cai(erro: Exception, quedas: int) -> Site:
+    site = Site()
+    original = site._handler
+    restantes = [quedas]
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if restantes[0] > 0 and req.url.path.endswith("frentesDeputados.csv"):
+            restantes[0] -= 1
+            site.pedidos.append(req)
+            return httpx.Response(200, stream=_CorpoQueCai(erro))
+        return original(req)
+
+    site.client = httpx.Client(transport=httpx.MockTransport(handler))
+    return site
+
+
+def _sobras(raw_dir: Path) -> list[Path]:
+    return sorted((raw_dir / "camara" / "dumps").glob("frentesDeputados.csv*")) if (
+        raw_dir / "camara" / "dumps").exists() else []
+
+
+def test_queda_no_meio_esgota_as_tentativas_e_nao_deixa_part_nem_arquivo(raw_dir):
+    erro = httpx.ReadError("conexão caiu")
+    site = _site_que_cai(erro, quedas=9)
+    with pytest.raises(httpx.ReadError):
+        _fonte(site, max_tentativas=2).fetch_presenca_frentes(incluir_presenca=False, **Q1)
+    assert len(site.pedidos) == 2
+    assert _sobras(raw_dir) == []
+    assert all(i["arquivo"] != "dumps/frentesDeputados.csv"
+               for i in manifest.carregar(raw_dir)["arquivos"])
+
+
+def test_queda_no_meio_e_retentada_e_o_arquivo_final_e_o_completo(raw_dir):
+    site = _site_que_cai(httpx.ReadError("conexão caiu"), quedas=1)
+    raw = _fonte(site).fetch_presenca_frentes(incluir_presenca=False, **Q1)
+    assert len(raw["frentes"]) == 4
+    assert [p.name for p in _sobras(raw_dir)] == ["frentesDeputados.csv"]  # sem .part
+    assert (raw_dir / "camara" / "dumps" / "frentesDeputados.csv").read_bytes() == (
+        FIX / "camara_lote_frentes_deputados.csv").read_bytes()
+    assert manifest.verificar(raw_dir) == []
+
+
+def test_interrupcao_que_nao_e_de_rede_tambem_limpa_o_part(raw_dir):
+    site = _site_que_cai(RuntimeError("Ctrl+C simulado"), quedas=1)
+    with pytest.raises(RuntimeError, match="Ctrl"):
+        _fonte(site).fetch_presenca_frentes(incluir_presenca=False, **Q1)
+    assert _sobras(raw_dir) == []

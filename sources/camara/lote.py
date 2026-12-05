@@ -1,9 +1,10 @@
 """Arquivos em lote da Câmara: presença em eventos e frentes parlamentares (issue #24, ADR-014).
 
-`https://dadosabertos.camara.leg.br/arquivos/<conjunto>/csv/...` (medido em 2026-12-05):
+`https://dadosabertos.camara.leg.br/arquivos/<conjunto>/csv/...` (tamanhos medidos em 2026-12-05; contagem de
+linhas marcada "estimado" é tamanho ÷ média de uma fatia, não contagem do arquivo inteiro):
 - `eventos-<ano>.csv` (2,4 MB em 2025): id, uri, dataHoraInicio, situacao, descricaoTipo, ...
 - `eventosOrgaos-<ano>.csv` (0,4 MB): idEvento, siglaOrgao (um evento pode ter mais de um órgão);
-- `eventosPresencaDeputados-<ano>.csv` (17,4 MB, ~110 mil linhas): idEvento, dataHoraInicio, idDeputado;
+- `eventosPresencaDeputados-<ano>.csv` (17,4 MB, ~110 mil linhas, estimado): idEvento, dataHoraInicio, idDeputado;
 - `frentesDeputados.csv` (98 MB, UM arquivo com as legislaturas 52 a 57): id e título da frente,
   deputado_.id, deputado_.idLegislatura e deputado_.titulo (Membro/Coordenador).
 Mesmo formato dos dumps de votações (`dumps.py`): UTF-8 com BOM, separador `;`, tudo entre aspas.
@@ -33,7 +34,7 @@ COLUNAS = {
     CONJUNTO_FRENTES: ("id", "uri", "titulo", "deputado_.id", "deputado_.idLegislatura",
                        "deputado_.titulo"),
 }
-SITUACAO_ENCERRADA = "Encerrada"  # prefixo: "Encerrada", "Encerrada (Final)", "Encerrada (Termo)"
+SITUACAO_ENCERRADA = "encerrada"  # prefixo, sem espaço nem caixa: "Encerrada", "Encerrada (Final)", "Encerrada (Termo)"
 LEGISLATURA_PADRAO = 57
 
 
@@ -66,7 +67,8 @@ def presencas_do_lote(arq_eventos: Iterable[Path | str], arq_orgaos: Iterable[Pa
     `deputado_ids`: só esses deputados (None = todos). `descartadas` conta o que ficou de fora:
     evento_nao_encerrado, fora_da_janela, evento_desconhecido (a presença cita um evento que não
     está no arquivo de eventos), linha_invalida (deputado vazio ou não numérico), repetida e
-    deputado_fora_do_escopo."""
+    deputado_fora_do_escopo. A chave `eventos_encerrados_na_janela` não é descarte: é quantos eventos
+    encerrados a janela tinha (informativa)."""
     ini, ate = date.fromisoformat(inicio), date.fromisoformat(fim)
     if ini > ate:
         raise ValueError(f"início ({inicio}) depois do fim ({fim})")
@@ -76,7 +78,7 @@ def presencas_do_lote(arq_eventos: Iterable[Path | str], arq_orgaos: Iterable[Pa
     motivo_do_resto: dict[str, str] = {}
     for caminho in arq_eventos:
         for r in ler_csv(caminho, COLUNAS["eventos"]):
-            if not r["situacao"].startswith(SITUACAO_ENCERRADA):
+            if not r["situacao"].strip().casefold().startswith(SITUACAO_ENCERRADA):
                 motivo_do_resto[r["id"]] = "evento_nao_encerrado"
             elif (d := _data(r["dataHoraInicio"])) is None or not ini <= d <= ate:
                 motivo_do_resto[r["id"]] = "fora_da_janela"
@@ -93,6 +95,9 @@ def presencas_do_lote(arq_eventos: Iterable[Path | str], arq_orgaos: Iterable[Pa
     descartadas: Counter[str] = Counter(dict.fromkeys(
         ("evento_nao_encerrado", "fora_da_janela", "evento_desconhecido", "linha_invalida",
          "repetida", "deputado_fora_do_escopo"), 0))
+    # não é descarte: quantos eventos encerrados a janela tinha. Janela com eventos e zero presenças
+    # lidas é sinal de arquivo ou formato mudado, e o pipeline não apaga o que já tinha
+    descartadas["eventos_encerrados_na_janela"] = len(encerrados)
     vistas: set[tuple[str, str]] = set()
     presencas: list[dict] = []
     for caminho in arq_presencas:

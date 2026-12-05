@@ -56,8 +56,8 @@ lê os arquivos em lote (nenhuma chamada à API v2) e devolve `{"presencas": [..
 |---|---|---|
 | `eventos-<ano>.csv` | 2,4 MB (2025) | só evento `Encerrada*` na janela; `descricaoTipo` vira `tipo_evento` |
 | `eventosOrgaos-<ano>.csv` | 0,4 MB | siglas dos órgãos realizadores |
-| `eventosPresencaDeputados-<ano>.csv` | 17,4 MB (~110 mil linhas em 2025, estimado) | um fato por deputado e evento |
-| `frentesDeputados.csv` | 98 MB, um arquivo com as legislaturas 52 a 57 | só a legislatura 57 (~25% do arquivo, ~65 mil linhas) |
+| `eventosPresencaDeputados-<ano>.csv` | 17,4 MB medido (~110 mil linhas em 2025, **estimado**: tamanho ÷ média de uma fatia) | um fato por deputado e evento |
+| `frentesDeputados.csv` | 98 MB, um arquivo com as legislaturas 52 a 57 | só a legislatura 57 (~25% do arquivo, medido por bisseção; ~65 mil linhas, **estimado**) |
 
 - Vão para `data/raw/camara/dumps/` (via `.part`, com nova tentativa em 429/5xx/rede e pausa), entram no manifesto e **são** o bruto. `--reusar-dumps` os reaproveita; sem ele baixa de novo (o arquivo muda todo dia).
 - Para evento futuro, o arquivo de presença lista os deputados **esperados**: só evento encerrado vira `presenca`. O que ficou de fora é contado por motivo em `lote_descartadas` no relatório do pipeline (`evento_nao_encerrado`, `fora_da_janela`, `evento_desconhecido`, `linha_invalida`, `repetida`, `deputado_fora_do_escopo`).
