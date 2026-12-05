@@ -252,6 +252,9 @@ def relatorio_nacional(cache: Path) -> str:
             _grade(conta_por_limiar(z, GRADE_Z_APERTAR, estrito=True), lim_z, "z maior que"),
             f"Fronteira (margem {_n(MARGEM_Z)}): {na_fronteira(z, lim_z, MARGEM_Z)[1]} logo acima.",
             _resumo("z_max", z), _resumo("vezes a mediana", [f["vezes_mediana"] for f in pr["R04"]]),
+            "Achados por número de categorias acima do limiar: " + ", ".join(
+                f"{k} categoria(s): {n}" for k, n in sorted(Counter(
+                    len(f.get("categorias") or []) for f in pr["R04"]).items())),
             _tabela(["penalidade se z <", "achados penalizados", "sem penalidade"],
                     [(f"**{p} (atual)**" if p == 5 else p, sum(1 for v in z if v < p),
                       sum(1 for v in z if v >= p)) for p in (4, 5, 6, 8)])]
