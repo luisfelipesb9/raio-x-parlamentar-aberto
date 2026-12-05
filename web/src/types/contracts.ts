@@ -164,6 +164,14 @@ export interface Fact {
   coletado_em: string;
 }
 
+export interface FrenteDoDeputado {
+  frente_id: string;
+  titulo: string;
+  papel: string | null;
+  legislatura: number | null;
+  url: string | null;
+}
+
 export interface GrafoResposta {
   centro: string;
   profundidade: number;
@@ -202,6 +210,15 @@ export interface PaginaDeputados {
   total: number;
   page: number;
   page_size: number;
+}
+
+export interface PaginaFrentes {
+  deputado_id: string;
+  items: FrenteDoDeputado[];
+  total: number;
+  page: number;
+  page_size: number;
+  nota: string;
 }
 
 export interface PassoProva {

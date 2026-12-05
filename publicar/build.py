@@ -25,7 +25,11 @@ from repo.store import Store
 # Os demais (despesa_ceap, votos_municipio, doacao, emenda, empresa, socio, pep, ...) só ficam se algum
 # finding os cita como evidência; o grafo já foi materializado antes do corte, então o nome de empresa
 # ou município do nó vem de `graph_node`, não dos fatos.
-TIPOS_INTEGRAIS = ("deputado", "votacao", "voto", "proposicao", "autoria", "candidatura", "sancao")
+# `frente` (ADR-014) fica por inteiro: a ficha lista as frentes do deputado (~40 mil linhas, ~2 MB em medição sintética).
+# `presenca` NÃO está aqui de propósito: nenhuma regra nem a API a usa, e a linha crua convida a um "ranking de faltas"
+# que a presença registrada não sustenta (ver docs/regras/proposta-assiduidade.md). Fica só no banco de trabalho e o
+# `publicacao_meta` continua contando-a. Se uma regra de assiduidade vier, ela publica um agregado, não a linha crua.
+TIPOS_INTEGRAIS = ("deputado", "votacao", "voto", "proposicao", "autoria", "candidatura", "sancao", "frente")
 
 
 class PublicacaoErro(RuntimeError):

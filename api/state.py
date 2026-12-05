@@ -355,6 +355,11 @@ class AppState:
             janela_votos=self.janela_votos(), metricas_por_regra=metricas)
 
     # ---- consultas pontuais (parametrizadas) ----
+    def frentes(self, deputado_id: str) -> list[Fact]:
+        """Fatos `frente` do deputado (lidos do banco, por deputado; nunca carregados no snapshot)."""
+        with self._lock:
+            return self._get_store().frentes_do_deputado(deputado_id)
+
     def explicacao(self, finding_id: str) -> Explanation | None:
         with self._lock:
             row = self._get_store().con.execute(
