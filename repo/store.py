@@ -129,11 +129,14 @@ class Store:
 
     def delete_facts(self, tipo: str, *, fonte: str | None = None,
                      onde: Mapping[str, Collection[Any]] | None = None,
-                     ano_data: int | None = None) -> int:
+                     ano_data: int | None = None,
+                     data_entre: tuple[str, str] | None = None) -> int:
         """Apaga fatos de um tipo antes de recarregar (INSERT OR REPLACE não remove chave que
         deixou de existir). Filtros se somam: `fonte`; `onde` = {atributo: valores aceitos}
         (número e texto se igualam; lista vazia não casa nada); `ano_data` = fatos cujo atributo
-        `data` é desse ano OU está ausente (não dá para saber a que carga pertence)."""
+        `data` é desse ano OU está ausente (não dá para saber a que carga pertence);
+        `data_entre` = (início, fim) ISO, inclusivo: só fatos cujo `data` cai na janela (sem
+        `data`, fica), para recarregar um período sem apagar os outros."""
         sql, args = "DELETE FROM fact WHERE tipo = ?", [tipo]
         if fonte is not None:
             sql += " AND fonte = ?"
@@ -149,6 +152,9 @@ class Store:
             sql += (" AND (json_extract_string(atributos, '$.data') IS NULL"
                     " OR substr(json_extract_string(atributos, '$.data'), 1, 4) = ?)")
             args.append(str(ano_data))
+        if data_entre is not None:
+            sql += " AND substr(json_extract_string(atributos, '$.data'), 1, 10) BETWEEN ? AND ?"
+            args += list(data_entre)
         antes = self.con.execute("SELECT count(*) FROM fact WHERE tipo = ?", [tipo]).fetchone()[0]
         self.con.execute(sql, args)
         depois = self.con.execute("SELECT count(*) FROM fact WHERE tipo = ?", [tipo]).fetchone()[0]
@@ -423,6 +429,14 @@ class Store:
             "SELECT tipo, chave, atributos, fonte, id_oficial, url, coletado_em FROM fact "
             "WHERE tipo = 'voto' AND json_extract_string(atributos, '$.deputado_id') = ? "
             "ORDER BY chave", [str(deputado_id)]).fetchall()
+        return [self._fato(r) for r in rows]
+
+    def frentes_do_deputado(self, deputado_id: str) -> list[Fact]:
+        """Fatos `frente` de um deputado (participação em frentes parlamentares), por título."""
+        rows = self.con.execute(
+            "SELECT tipo, chave, atributos, fonte, id_oficial, url, coletado_em FROM fact "
+            "WHERE tipo = 'frente' AND json_extract_string(atributos, '$.deputado_id') = ? "
+            "ORDER BY json_extract_string(atributos, '$.titulo'), chave", [str(deputado_id)]).fetchall()
         return [self._fato(r) for r in rows]
 
     def fatos_leves(self, pares: Collection[tuple[str, str]], lote: int = 500) -> list[Fact]:

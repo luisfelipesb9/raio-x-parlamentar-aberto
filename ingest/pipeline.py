@@ -41,6 +41,8 @@ from ingest.resolve.comum import cnpj_valido, deputados_unicos
 from repo.store import Store
 from sources import REGISTRY
 from sources.camara.escopo import avaliar_reuso, escopo_da_coleta
+from sources.camara.lote import LEGISLATURA_PADRAO
+from sources.camara.source import FONTE as FONTE_CAMARA
 from sources.camara.source import FONTES_VOTOS
 from sources.rfb.receita_mensal import ProvedorReceitaMensal, diretorio_padrao
 from sources.rfb.resultado import ResultadoCnpj
@@ -135,6 +137,9 @@ class Opcoes:
     detalhar_deputados: bool = False  # GET /deputados/{id}: cpf e nome civil (só os do escopo)
     incluir_proposicoes: bool = False  # proposicao/autoria (alimenta a R05)
     max_proposicoes: int | None = 300
+    # arquivos em lote da Câmara (ADR-014): opt-in; a presença vale para a janela de votos
+    incluir_presenca: bool = False  # `presenca`: presença em eventos encerrados de janela_inicio..janela_fim
+    incluir_frentes: bool = False  # `frente`: participação em frentes parlamentares da legislatura 57
     siglas_proposicoes: tuple[str, ...] = ("PL", "PEC", "PLP")
     pseudonimizar: bool = False  # HMAC do CPF de terceiros (precisa de RAIO_X_ID_SALT)
     fixture: str | None = None  # JSON bruto da Câmara em vez de baixar
@@ -197,6 +202,11 @@ class Pipeline:
         if self.opcoes.incluir_proposicoes and "camara" in self.opcoes.fontes and not callable(
                 getattr(self.registry["camara"], "fetch_proposicoes", None)):
             raise ValueError("--incluir-proposicoes: a fonte camara não tem fetch_proposicoes")
+        if (self.opcoes.incluir_presenca or self.opcoes.incluir_frentes) \
+                and "camara" in self.opcoes.fontes and not callable(
+                getattr(self.registry["camara"], "fetch_presenca_frentes", None)):
+            raise ValueError("--incluir-presenca/--incluir-frentes: a fonte camara não tem "
+                             "fetch_presenca_frentes")
         if self.opcoes.pseudonimizar:
             self.salt = salt_do_ambiente()  # falha antes de coletar qualquer coisa
         if "camara" not in self.opcoes.fontes:
@@ -291,6 +301,36 @@ class Pipeline:
                                     if self.escopo is None else len(self.escopo)}
         if o.incluir_proposicoes:
             self._proposicoes(src)
+        if o.incluir_presenca or o.incluir_frentes:
+            self._presenca_e_frentes(src)
+
+    def _presenca_e_frentes(self, src: Any) -> None:
+        """`presenca` e `frente` (arquivos em lote, ADR-014) dos deputados do escopo. Recarrega só o
+        que o pedido cobre: a presença da janela (outros períodos ficam) e as frentes da legislatura."""
+        o = self.opcoes
+        ids = self.escopo if self.escopo is not None else (self.universo or None)
+        pedido = {"data_inicio": o.janela_inicio, "data_fim": o.janela_fim,
+                  "incluir_presenca": o.incluir_presenca, "incluir_frentes": o.incluir_frentes,
+                  "deputado_ids": None if ids is None else sorted(ids, key=lambda x: (len(x), x)),
+                  "reusar_dumps": o.reusar_dumps}
+        raw = src.fetch_presenca_frentes(**montar_kwargs(src.fetch_presenca_frentes, pedido))
+        fatos = src.normalize({k: raw[k] for k in ("presencas", "frentes") if k in raw})
+        de_escopo = {"deputado_id": self.escopo} if self.escopo is not None else {}
+        if o.incluir_presenca:
+            presencas = [f for f in fatos if f.tipo == "presenca"
+                         and self._no_escopo(f.atributos.get("deputado_id"))]
+            self.store.delete_facts("presenca", fonte=FONTE_CAMARA, onde=de_escopo,
+                                    data_entre=(o.janela_inicio, o.janela_fim))
+            self._gravar(presencas)
+            self.relatorio["camara"]["presencas"] = len(presencas)
+        if o.incluir_frentes:
+            frentes = [f for f in fatos if f.tipo == "frente"
+                       and self._no_escopo(f.atributos.get("deputado_id"))]
+            self.store.delete_facts("frente", fonte=FONTE_CAMARA,
+                                    onde={**de_escopo, "legislatura": [LEGISLATURA_PADRAO]})
+            self._gravar(frentes)
+            self.relatorio["camara"]["frentes"] = len(frentes)
+        self.relatorio["camara"]["lote_descartadas"] = raw.get("descartadas", {})
 
     def _proposicoes(self, src: Any) -> None:
         """proposicao + autoria (PL/PEC/PLP da janela) dos deputados do escopo. Só fica autoria
@@ -696,6 +736,12 @@ def _parser() -> argparse.ArgumentParser:
                     help="coleta proposicao/autoria (PL, PEC, PLP) dos deputados do escopo")
     ap.add_argument("--max-proposicoes", type=int, default=None,
                     help="teto de proposições (2 chamadas cada); padrão 300; sem teto com --nacional")
+    ap.add_argument("--incluir-presenca", action="store_true",
+                    help="coleta `presenca` (presença em eventos encerrados da janela de votos) pelos "
+                         "arquivos em lote da Câmara (~20 MB por ano); ADR-014")
+    ap.add_argument("--incluir-frentes", action="store_true",
+                    help="coleta `frente` (participação em frentes parlamentares da legislatura 57) "
+                         "pelo arquivo em lote frentesDeputados.csv (~98 MB); ADR-014")
     ap.add_argument("--pseudonimizar", action="store_true",
                     help="troca o CPF íntegro de terceiros por HMAC-SHA256 (sal em $RAIO_X_ID_SALT)")
     ap.add_argument("--fixture", help="JSON bruto local da Câmara em vez de baixar")
@@ -721,6 +767,7 @@ def opcoes_da_cli(argv: list[str] | None = None) -> tuple[Opcoes, str | None]:
                 janela_inicio=a.janela_inicio, janela_fim=a.janela_fim, max_pep=a.max_pep,
                 reusar_raw=a.reusar_raw, detalhar_deputados=a.detalhar_deputados,
                 incluir_proposicoes=a.incluir_proposicoes, max_proposicoes=max_prop,
+                incluir_presenca=a.incluir_presenca, incluir_frentes=a.incluir_frentes,
                 pseudonimizar=a.pseudonimizar, fixture=a.fixture,
                 legislatura_completa=a.legislatura_completa, fonte_votos=a.fonte_votos,
                 reusar_dumps=a.reusar_dumps, retomar=a.retomar, nacional=a.nacional)

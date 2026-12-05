@@ -203,6 +203,25 @@ def test_delete_facts_compara_numero_e_texto_igual(store):
     assert store.delete_facts("candidatura", onde={"ano": [2022], "uf": ["MG"]}) == 1
 
 
+def test_delete_facts_data_entre_apaga_so_a_janela_e_preserva_outros_periodos(store):
+    store.upsert_facts([F("presenca", "e1:1", deputado_id="1", data="2025-03-10"),
+                        F("presenca", "e2:1", deputado_id="1", data="2025-03-31"),
+                        F("presenca", "e3:1", deputado_id="1", data="2025-04-01"),
+                        F("presenca", "e4:1", deputado_id="1", data="2024-12-31"),
+                        F("presenca", "e5:1", deputado_id="1", data=None)])
+    assert store.delete_facts("presenca", data_entre=("2025-01-01", "2025-03-31")) == 2
+    assert {f.chave for f in store.facts_by_tipo("presenca")} == {"e3:1", "e4:1", "e5:1"}
+
+
+def test_frentes_do_deputado_so_do_deputado_em_ordem_de_titulo(store):
+    store.upsert_facts([F("frente", "2:7", frente_id="2", titulo="Zeta", deputado_id="7"),
+                        F("frente", "1:7", frente_id="1", titulo="Alfa", deputado_id="7"),
+                        F("frente", "1:8", frente_id="1", titulo="Alfa", deputado_id="8"),
+                        F("presenca", "9:7", deputado_id="7")])
+    assert [f.chave for f in store.frentes_do_deputado("7")] == ["1:7", "2:7"]
+    assert store.frentes_do_deputado("999") == []
+
+
 def test_delete_facts_lista_vazia_nao_apaga_nada(store):
     _carga(store)
     assert store.delete_facts("despesa_ceap", onde={"deputado_id": []}) == 0

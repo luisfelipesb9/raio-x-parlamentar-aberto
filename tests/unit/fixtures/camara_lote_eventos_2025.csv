@@ -1,0 +1,9 @@
+﻿"id";"uri";"urlDocumentoPauta";"dataHoraInicio";"dataHoraFim";"situacao";"descricao";"descricaoTipo";"localExterno";"localCamara.nome";"localCamara.predio";"localCamara.sala";"localCamara.andar"
+"9001";"https://dadosabertos.camara.leg.br/api/v2/eventos/9001";"";"2025-03-10T10:00:00";"2025-03-10T12:00:00";"Encerrada";"Reunião de teste (fixture).
+
+Pauta com ""aspas"" e quebra de linha.";"Reunião Deliberativa";"";"Sala de teste";"";"";""
+"9002";"https://dadosabertos.camara.leg.br/api/v2/eventos/9002";"";"2025-03-11T14:00:00";"2025-03-11T18:30:00";"Encerrada (Final)";"Sessão de teste (fixture).";"Sessão Deliberativa";"";"Plenário";"";"";""
+"9003";"https://dadosabertos.camara.leg.br/api/v2/eventos/9003";"";"2025-03-12T09:00:00";"";"Cancelada";"Audiência cancelada (fixture).";"Audiência Pública";"";"";"";"";""
+"9004";"https://dadosabertos.camara.leg.br/api/v2/eventos/9004";"";"2025-03-20T10:00:00";"";"Convocada";"Evento ainda por acontecer (fixture; o rótulo ""Convocada"" é inventado).";"Reunião Deliberativa";"";"";"";"";""
+"9005";"https://dadosabertos.camara.leg.br/api/v2/eventos/9005";"";"2025-06-02T10:00:00";"2025-06-02T11:00:00";"Encerrada";"Evento fora da janela do primeiro trimestre (fixture).";"Seminário";"";"";"";"";""
+"9006";"https://dadosabertos.camara.leg.br/api/v2/eventos/9006";"";"2025-03-13T10:00:00";"2025-03-13T11:00:00";"Encerrada (Termo)";"Evento sem nenhuma presença registrada (fixture).";"Mesa Redonda";"";"";"";"";""
