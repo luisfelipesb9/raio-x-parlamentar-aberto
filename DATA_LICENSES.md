@@ -37,7 +37,7 @@ Duas distinções que evitam erro:
 | **Receita Federal** via **BrasilAPI** (CNPJ) | BrasilAPI: código MIT, mas **sem termos de uso dos dados** ("ainda elaborando"); pede para não fazer crawling automatizado. | Sim (Receita Federal) | Usamos só para uma amostra pequena e limitada de CNPJs. **Não é adequada para ingestão em massa**; para cobertura nacional o plano é o arquivo mensal da Receita. |
 | **Receita Federal**: conjunto CNPJ (arquivo mensal) | Catálogo dados.gov.br: licença "Creative Commons Attribution" (CC BY), publicador Receita Federal, atualização mensal (**leitura indireta**). A página de dados abertos do CNPJ no gov.br da Receita redireciona para esse conjunto. Não achamos portaria que formalize a escolha da licença. | Sim (Receita Federal) | CC BY: uso livre, inclusive comercial, com crédito. Conferir o campo no navegador. |
 | **OpenSanctions** (`br_pep`) | **CC BY-NC 4.0** (uso **não comercial**, com atribuição e indicação de alterações). Os dados originais vêm da CGU. | Sim | Ver a seção abaixo. |
-| **IBGE** (localidades) | Termos da API **não encontrados** (o site bloqueou a leitura). Sinais: o Plano de Dados Abertos 2024-2025 do IBGE diz seguir o Decreto 8.777/2016; um e-mail oficial do IBGE de 2013, repassado por terceiro, diz que o conteúdo do portal é "de domínio público" com citação da fonte. | Sim (prática) | Uso para códigos de município (dado público e de baixo risco). Termos da API **a confirmar**. |
+| **IBGE** (localidades; agregados: estimativa de população por município, tabela 6579) | Termos da API **não confirmados**: em 05/12/2026 as páginas oficiais da documentação da API (`servicodados.ibge.gov.br/api/docs`, `/api/docs/agregados`) e a página das estimativas (`ibge.gov.br/estatisticas/sociais/populacao/9103-estimativas-de-populacao.html`) responderam 403 (desafio anti-robô) à leitura automática, e o PDF das estimativas de 2026 (`ftp.ibge.gov.br/.../Estimativas_2026/estimativa_dou_2026.pdf`) não traz cláusula de licença ou de citação legível. A API respondeu sem chave nem cadastro. Sinais indiretos (**inferência**): o Plano de Dados Abertos 2024-2025 do IBGE diz seguir o Decreto 8.777/2016; um e-mail oficial do IBGE de 2013, repassado por terceiro, diz que o conteúdo do portal é "de domínio público" com citação da fonte. | Sim (prática) | Usamos só códigos e nomes de município e, desde a #22, **um número por município** (população estimada, ADR-012), sempre com a fonte indicada em cada achado. Termos da API **não confirmados**. |
 | **Fotos oficiais** (Câmara) | O Banco de Imagens da Câmara diz que as imagens "podem ser livremente utilizadas, sem custo e sem necessidade de autorização", sob CC BY, com crédito. Que os retratos de `/internet/deputado/bandep/` estejam sob a mesma licença **não está escrito** em nenhuma página que achamos (**inferência**). | "Câmara dos Deputados" | Exibimos por link, sem copiar. |
 
 ## OpenSanctions: fonte opcional, com aviso
@@ -63,7 +63,7 @@ Textos completos, por fonte, para o site e o README: [`docs/licencas/atribuicao.
 - **CGU:** "Dados: Controladoria-Geral da União, Portal da Transparência (portaldatransparencia.gov.br): CEIS, CNEP e emendas parlamentares."
 - **Receita Federal:** "Dados: Receita Federal do Brasil, Cadastro Nacional da Pessoa Jurídica (CNPJ), Dados Abertos, licença CC BY. Processados pelo Raio-X Parlamentar."
 - **OpenSanctions:** "OpenSanctions br_pep (opensanctions.org/datasets/br_pep/), dados originais da CGU, licença CC BY-NC 4.0; uso não comercial; alterações indicadas pelo projeto."
-- **IBGE:** "Fonte: IBGE (servicodados.ibge.gov.br)."
+- **IBGE:** "Fonte: IBGE (servicodados.ibge.gov.br), Estimativas da População (tabela 6579 do SIDRA), acessadas em AAAA-MM-DD."
 - **Fotos:** "Foto: Câmara dos Deputados."
 
 ## Dados pessoais
@@ -79,5 +79,5 @@ Ainda abertas:
 1. **Conferência visual no navegador** do campo "Licença" dos conjuntos CNPJ, CEIS, CNEP, emendas e PEP no dados.gov.br (a ferramenta de verificação não abre o catálogo). Links no resumo.
 2. **Enviar os pedidos** de `docs/licencas/pedidos.md`: Câmara (licença da API, do CEAP e das fotos `bandep`), CGU (emendas e PEP, e termos do Portal da Transparência) e OpenSanctions (repositório aberto, gratuito, acadêmico).
 3. Ler os **Termos de Uso do Portal da Transparência** e a **Portaria TSE 93/2021** num navegador (os sites bloquearam a leitura automática).
-4. **IBGE:** achar os termos da API de localidades (ou perguntar, se quiser registro formal).
+4. **IBGE:** achar os termos da API de localidades e de agregados, que a leitura automática não alcança (403 em 05/12/2026), ou perguntar, se quiser registro formal (pedido pronto em `docs/licencas/pedidos.md`).
 5. Migrar o `br_pep` para a CGU quando a licença estiver confirmada (issue já aberta).

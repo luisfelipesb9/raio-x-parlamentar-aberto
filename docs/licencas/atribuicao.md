@@ -23,7 +23,7 @@ Regras gerais:
 | Receita Federal (arquivo mensal do CNPJ) | "Dados: Receita Federal do Brasil, Cadastro Nacional da Pessoa Jurídica (CNPJ), Dados Abertos, arquivo de MM/AAAA, licença Creative Commons Atribuição (CC BY). Processados pelo Raio-X Parlamentar." | CC BY no catálogo dados.gov.br (leitura indireta). |
 | BrasilAPI (se usada para CNPJ) | "Consulta de CNPJ via BrasilAPI (brasilapi.com.br); dado original da Receita Federal." | Código MIT; sem termos de uso dos dados. Só amostra pequena. |
 | OpenSanctions `br_pep` (opcional) | "Dados de PEP do Brasil: OpenSanctions (opensanctions.org/datasets/br_pep/), com dados originais da CGU/Portal da Transparência, licença Creative Commons Atribuição-NãoComercial 4.0 (CC BY-NC 4.0). Alterações: normalização e cruzamento pelo Raio-X Parlamentar. Uso restrito a fins não comerciais." | CC BY-NC 4.0: mostre este texto **só** quando a fonte estiver ativa. |
-| IBGE | "Fonte: IBGE (servicodados.ibge.gov.br), localidades, acessados em AAAA-MM-DD." **(provisório)** | Termos da API não encontrados; citar o IBGE é a prática pedida nos sinais oficiais. |
+| IBGE | "Fonte: IBGE (servicodados.ibge.gov.br), localidades e Estimativas da População (tabela 6579 do SIDRA), acessadas em AAAA-MM-DD." **(provisório)** | Termos da API não encontrados; citar o IBGE é a prática pedida nos sinais oficiais. |
 | Fotos dos deputados | "Foto: Câmara dos Deputados." (com fotógrafo identificado: "Nome do Fotógrafo/Câmara dos Deputados"; sem autoria: "Arquivo/Câmara dos Deputados") | Banco de Imagens: CC BY com crédito nesse formato. Extensão aos retratos `bandep` **a confirmar**. |
 
 ## Onde colocar

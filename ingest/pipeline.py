@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+import httpx
+
 from contracts import Fact
 from contracts.cnpj import normalizar_cnpj
 from ingest.pseudonimizar import pseudonimizar_fatos, salt_do_ambiente
@@ -42,12 +44,13 @@ from repo.store import Store
 from sources import REGISTRY
 from sources.camara.escopo import avaliar_reuso, escopo_da_coleta
 from sources.camara.source import FONTES_VOTOS
+from sources.ibge.source import ANO_PADRAO as ANO_POPULACAO_PADRAO
 from sources.rfb.receita_mensal import ProvedorReceitaMensal, diretorio_padrao
 from sources.rfb.resultado import ResultadoCnpj
 
 FONTES_QUE_FILTRAM = ("ceap", "cgu", "tse", "opensanctions")  # só gravam o que é de deputado conhecido
 FONTES_RFB = ("brasilapi", "receita")
-ORDEM = ("camara", "ceap", "cgu", "tse", "opensanctions", "rfb")  # ordem de execução fixa
+ORDEM = ("camara", "ceap", "cgu", "tse", "opensanctions", "rfb", "ibge")  # ordem de execução fixa
 
 
 # ---------- utilidades puras (testadas) ----------
@@ -150,6 +153,7 @@ class Opcoes:
     receita_dir: str | None = None  # base dos zips (padrão: `receita/` ao lado da pasta dos brutos)
     receita_competencia: str | None = None  # AAAA-MM; None: a mais recente que responder
     receita_baixar: bool = True  # False: só usa os zips que já estão em `receita_dir`
+    ano_populacao: int = ANO_POPULACAO_PADRAO  # passo `ibge`: ano da estimativa de população
 
 
 @dataclass
@@ -590,6 +594,36 @@ class Pipeline:
         if res.relatorio or res.nao_encontrados:
             self.relatorio["rfb"] |= {**res.relatorio, "nao_encontrados": res.nao_encontrados}
 
+    def _passo_ibge(self) -> None:
+        """População estimada por município (denominador do "emendas por habitante" da R07). Não
+        depende de deputado: com `--uf` grava só os municípios da UF; sem ela, todos. Regrava o
+        mesmo ano sem duplicar (outro ano continua no banco).
+
+        IBGE fora do ar, bloqueando (403), com 5xx esgotado ou com resposta inválida NÃO derruba a
+        rodada (a população é só contexto da R07): o motivo vai ao log e ao relatório
+        (`{"indisponivel": motivo}`) e a população já gravada fica como estava. Erro de
+        programação (qualquer outra exceção) continua subindo."""
+        o = self.opcoes
+        src = self.registry["ibge"]()
+        try:
+            raw = chamar_fetch(src, ano=o.ano_populacao, reusar_raw=o.reusar_raw)
+        except (httpx.HTTPError, ValueError) as e:
+            motivo = f"{type(e).__name__}: {e}"
+            self.log(f"    ATENÇÃO: IBGE indisponível, população não atualizada e a anterior mantida "
+                     f"({motivo})")
+            self.relatorio["ibge"] = {"indisponivel": motivo}
+            return
+        fatos = [f for f in src.normalize(raw)
+                 if not o.uf or f.atributos.get("uf") == o.uf.upper()]
+        if fatos:
+            onde: dict[str, Collection] = {"ano": [o.ano_populacao]}
+            if o.uf:
+                onde["uf"] = [o.uf.upper()]
+            self.store.delete_facts("populacao_municipio", fonte=fatos[0].fonte, onde=onde)
+        self._gravar(fatos)
+        self.relatorio["ibge"] = {"ano": o.ano_populacao, "municipios": len(fatos),
+                                  "populacao_total": sum(f.atributos["populacao"] for f in fatos)}
+
     def _cnpjs_para_rfb(self, limite: int | None, fonte_fato: str | None = None) -> list[str]:
         """Os `limite` CNPJs válidos de maior valor vistos em despesa_ceap/doacao (PJ) (todos, se
         `limite` for None), menos os que já têm `empresa` gravada: re-executar com o mesmo limite
@@ -669,6 +703,8 @@ def _parser() -> argparse.ArgumentParser:
                          "do mês atual até 3 meses atrás)")
     ap.add_argument("--receita-sem-baixar", dest="receita_baixar", action="store_false",
                     help="não baixa nada da Receita: usa só os zips que já estão em --receita-dir")
+    ap.add_argument("--ano-populacao", type=int, default=ANO_POPULACAO_PADRAO,
+                    help="ano da estimativa de população do IBGE (fonte ibge; padrão: %(default)s)")
     ap.add_argument("--max-votacoes", type=int, default=None,
                     help="teto de votações da janela toda (padrão: 30; sem teto com --nacional)")
     ap.add_argument("--janela-inicio", default="2025-01-01")
@@ -687,7 +723,8 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--max-pep", type=int, help="limita entidades lidas do OpenSanctions (teste)")
     ap.add_argument("--reusar-raw", action="store_true",
                     help="usa o bruto já baixado em vez de baixar de novo: Câmara (data/raw/camara/), "
-                         "TSE por UF (data/raw/tse/) e Receita por CNPJ (data/raw/rfb/). O bruto da "
+                         "TSE por UF (data/raw/tse/), Receita por CNPJ (data/raw/rfb/) e população do IBGE "
+                         "(data/raw/ibge/). O bruto da "
                          "Câmara só é reaproveitado se o escopo gravado nele (legislatura, fonte e "
                          "janela de votos) servir ao pedido")
     ap.add_argument("--detalhar-deputados", action="store_true",
@@ -717,6 +754,7 @@ def opcoes_da_cli(argv: list[str] | None = None) -> tuple[Opcoes, str | None]:
                 ano_eleicao=a.ano_eleicao, amostra=a.amostra,
                 limite_rfb=a.limite_rfb, rfb_fonte=a.rfb_fonte, receita_dir=a.receita_dir,
                 receita_competencia=a.receita_competencia, receita_baixar=a.receita_baixar,
+                ano_populacao=a.ano_populacao,
                 max_votacoes=max_votacoes,
                 janela_inicio=a.janela_inicio, janela_fim=a.janela_fim, max_pep=a.max_pep,
                 reusar_raw=a.reusar_raw, detalhar_deputados=a.detalhar_deputados,
