@@ -8,6 +8,7 @@ test.describe("/fontes: fontes e método", () => {
     await expect(page.getByRole("heading", { level: 1, name: /fontes e método/i })).toBeVisible();
     await expect(page.getByText(/isto não é acusação/i).first()).toBeVisible();
     await expect(page.getByText(/janela de votação/i).first()).toBeVisible();
+    await expect(page.getByText(/última coleta dos dados: \d{2}\/\d{2}\/\d{4}/i)).toBeVisible();
     const tabela = page.getByRole("table", { name: /fontes oficiais usadas/i });
     await expect(tabela).toBeVisible();
     await expect(tabela.getByRole("row")).toHaveCount(cob.fontes.length + 1);
