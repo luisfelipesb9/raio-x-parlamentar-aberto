@@ -11,9 +11,47 @@ import {
   R01_FATOR_POUCOS_VOTOS,
   R01_LIMIAR,
   R01_VOTOS_PARA_SEM_PENALIDADE,
+  resumoColeta,
   rotuloFonte,
   rotuloMetrica,
+  textoUltimaColeta,
 } from "./verificacao";
+
+describe("resumoColeta e textoUltimaColeta", () => {
+  const fontes = [
+    { fonte: "camara_api_v2", coletado_em_max: "2026-11-27T19:59:20.543907Z" },
+    { fonte: "receita_dados_abertos_cnpj", coletado_em_max: "2026-11-30T14:09:57.773465Z" },
+    { fonte: "camara_ceap", coletado_em_max: null },
+    { fonte: "cgu_ceis", coletado_em_max: "ontem" },
+  ];
+
+  it("acha a coleta mais recente e a fonte atualizada há mais tempo, ignorando data ausente ou inválida", () => {
+    expect(resumoColeta(fontes)).toEqual({
+      maisRecente: "2026-11-30T14:09:57.773465Z",
+      maisAntiga: { fonte: "camara_api_v2", data: "2026-11-27T19:59:20.543907Z" },
+    });
+  });
+
+  it("diz a última coleta em dd/mm/aaaa (Brasília) e qual fonte está há mais tempo sem atualizar", () => {
+    expect(textoUltimaColeta(fontes)).toBe(
+      "Última coleta dos dados: 30/11/2026. A fonte atualizada há mais tempo é Câmara dos Deputados (cadastro, votações e projetos), coletada pela última vez em 27/11/2026.",
+    );
+  });
+
+  it("todas no mesmo dia: só a data, sem frase sobre a fonte mais antiga", () => {
+    const mesmoDia = [
+      { fonte: "camara_api_v2", coletado_em_max: "2026-11-27T18:00:00Z" },
+      { fonte: "camara_ceap", coletado_em_max: "2026-11-27T20:00:00Z" },
+    ];
+    expect(textoUltimaColeta(mesmoDia)).toBe("Última coleta dos dados: 27/11/2026.");
+  });
+
+  it("sem nenhuma data válida não inventa data", () => {
+    expect(resumoColeta([{ fonte: "x", coletado_em_max: null }])).toBeNull();
+    expect(resumoColeta([])).toBeNull();
+    expect(textoUltimaColeta([{ fonte: "x", coletado_em_max: "xx" }])).toBe("A data da última coleta não foi informada pela base.");
+  });
+});
 
 describe("formataData", () => {
   it("data pura (AAAA-MM-DD) não muda de dia por fuso", () => {

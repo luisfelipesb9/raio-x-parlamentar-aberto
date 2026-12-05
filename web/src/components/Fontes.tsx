@@ -14,6 +14,7 @@ import {
   R01_LIMIAR,
   R01_VOTOS_PARA_SEM_PENALIDADE,
   rotuloFonte,
+  textoUltimaColeta,
 } from "@/lib/verificacao";
 import { AvisoNaoAcusacao } from "./Aviso";
 import { Carregando, ErroApi } from "./Estados";
@@ -68,6 +69,7 @@ function Cobertura({ c }: { c: CoberturaResposta }) {
         <strong>{fmtInt.format(c.n_findings)}</strong> {c.n_findings === 1 ? "alerta" : "alertas"} gerados pelo sistema. Não é a Câmara inteira:
         um deputado fora da base não aparece em nenhuma tela.
       </p>
+      <p className="ultima-coleta">{textoUltimaColeta(c.fontes)}</p>
       <ResumoJanela janela={c.janela_votos} />
 
       <table className="tabela-fontes">
@@ -79,8 +81,8 @@ function Cobertura({ c }: { c: CoberturaResposta }) {
             <th scope="col">Fonte</th>
             <th scope="col">O que traz</th>
             <th scope="col">Registros</th>
-            <th scope="col">Coletado de</th>
-            <th scope="col">Coletado até</th>
+            <th scope="col">Início da coleta</th>
+            <th scope="col">Última coleta desta fonte</th>
           </tr>
         </thead>
         <tbody>
@@ -89,8 +91,8 @@ function Cobertura({ c }: { c: CoberturaResposta }) {
               <th scope="row">{rotuloFonte(f.fonte)}</th>
               <td data-rotulo="O que traz">{listaTipos(f.tipos)}</td>
               <td data-rotulo="Registros">{fmtInt.format(f.n_fatos)}</td>
-              <td data-rotulo="Coletado de">{formataData(f.coletado_em_min)}</td>
-              <td data-rotulo="Coletado até">{formataData(f.coletado_em_max)}</td>
+              <td data-rotulo="Início da coleta">{formataData(f.coletado_em_min)}</td>
+              <td data-rotulo="Última coleta desta fonte">{formataData(f.coletado_em_max)}</td>
             </tr>
           ))}
         </tbody>

@@ -17,7 +17,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - Presença em eventos e frentes parlamentares da Câmara ([ADR-014](docs/adr/ADR-014-presenca-e-frentes-da-camara.md), issue #24): fatos `presenca` (só evento encerrado) e `frente`, lidos dos arquivos em lote
   (`--incluir-presenca`, `--incluir-frentes`, opt-in), `GET /deputados/{id}/frentes` e `frente` no banco público (`presenca` crua não vai). A regra de assiduidade é só uma
   [proposta](docs/regras/proposta-assiduidade.md), sem regra nem achado.
+- Atualização agendada (issue #16, [runbook](docs/operacao-atualizacao.md)): workflow `atualiza-dados` (coleta nacional semanal, Receita só no cron mensal e
+  reaproveitada do cache, motor, base enxuta, `verifica-nacional`, `verifica-publico-nacional`, `deploy-check-nacional`; deploy de preview da API atrás de
+  `PUBLICAR_API` e aprovação). Entra desligado (`ATUALIZACAO_AGENDADA`) e ainda não foi executado.
+- Checagem diária de frescor: `scripts/checa_frescor.py` e o workflow `frescor-dados` leem `/cobertura` da produção e avisam a fonte com a última coleta
+  mais velha que 7 dias (só aviso por padrão; `FRESCOR_FALHAR` reprova).
 ### Alterado
+- "Fontes e método" diz a data da última coleta em linguagem simples ("Última coleta dos dados: DD/MM/AAAA") e qual fonte está há mais tempo sem
+  atualizar; a coluna "Coletado até" passa a "Última coleta desta fonte".
 - A API, quando o banco foi gerado por `make publicar`, deixa de carregar todos os fatos na partida: lê o grafo materializado e consulta
   o DuckDB por deputado. Com o banco de trabalho completo (`make dev`) continua no caminho antigo. As respostas não mudam.
 

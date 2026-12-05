@@ -1,0 +1,49 @@
+# Checagem leve de frescor da base publicada (issue #16): GET /cobertura da API de produção e
+# avisa se alguma fonte tem a última coleta mais velha que o limite. Só lê um endpoint público:
+# sem segredo, sem escrita, sem coleta. Roda agendada desde o merge.
+#
+# Por padrão só AVISA (job verde, aviso amarelo e tabela no resumo): enquanto a atualização
+# automática (atualiza-dados.yml) não estiver ligada e validada, a base fica velha por definição e
+# um job vermelho todo dia seria só ruído. Com a variável FRESCOR_FALHAR = 'true' o job reprova.
+# Runbook: docs/operacao-atualizacao.md.
+name: frescor-dados
+
+on:
+  schedule:
+    - cron: "0 12 * * *"  # todo dia, 12:00 UTC (09:00 de Brasília)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frescor-dados
+  cancel-in-progress: true
+
+jobs:
+  frescor:
+    if: github.repository == 'luisfelipesb9/raio-x-parlamentar-aberto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Variáveis de repositório (opcionais). Texto livre não chega ao shell: vai como argumento e
+      # o script o valida (argparse).
+      FRESCOR_URL: ${{ vars.FRESCOR_URL || 'https://raio-x-parlamentar-api.vercel.app' }}
+      FRESCOR_MAX_DIAS: ${{ vars.FRESCOR_MAX_DIAS || '7' }}
+      FRESCOR_LIMITES: ${{ vars.FRESCOR_LIMITES }}  # ex.: "receita_dados_abertos_cnpj=40 tse_consulta_cand=40"
+      FRESCOR_FALHAR: ${{ vars.FRESCOR_FALHAR }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Frescor de /cobertura
+        run: |
+          args=(--url "$FRESCOR_URL" --max-dias "$FRESCOR_MAX_DIAS" --anotar-github)
+          set -f  # sem expansão de curinga nos limites
+          for l in $FRESCOR_LIMITES; do args+=(--limite "$l"); done
+          [ "$FRESCOR_FALHAR" = "true" ] || args+=(--so-avisar)
+          python -m scripts.checa_frescor "${args[@]}"

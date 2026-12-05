@@ -12,6 +12,32 @@ export function formataData(iso: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? SEM_DATA : dataBr.format(d);
 }
 
+type FonteComColeta = { fonte: string; coletado_em_max: string | null };
+
+/** Última coleta de cada fonte (`coletado_em_max`) resumida para o leitor: a mais recente da base e a fonte
+ * atualizada há mais tempo. Datas ausentes ou inválidas ficam de fora (nada de data inventada); `null` se nenhuma vale. */
+export function resumoColeta(fontes: ReadonlyArray<FonteComColeta>): { maisRecente: string; maisAntiga: { fonte: string; data: string } } | null {
+  const validas = fontes
+    .filter((f): f is FonteComColeta & { coletado_em_max: string } => !!f.coletado_em_max && !Number.isNaN(new Date(f.coletado_em_max).getTime()))
+    .map((f) => ({ fonte: f.fonte, data: f.coletado_em_max, t: new Date(f.coletado_em_max).getTime() }));
+  if (validas.length === 0) return null;
+  const recente = validas.reduce((a, b) => (b.t > a.t ? b : a));
+  const antiga = validas.reduce((a, b) => (b.t < a.t ? b : a));
+  return { maisRecente: recente.data, maisAntiga: { fonte: antiga.fonte, data: antiga.data } };
+}
+
+/** Frase em linguagem simples para o topo de "Fontes e método": "Última coleta dos dados: 30/11/2026." e, se
+ * alguma fonte foi coletada pela última vez em outro dia, qual delas está há mais tempo sem atualizar. */
+export function textoUltimaColeta(fontes: ReadonlyArray<FonteComColeta>): string {
+  const r = resumoColeta(fontes);
+  if (!r) return "A data da última coleta não foi informada pela base.";
+  const recente = formataData(r.maisRecente);
+  const antiga = formataData(r.maisAntiga.data);
+  const base = `Última coleta dos dados: ${recente}.`;
+  if (antiga === recente) return base;
+  return `${base} A fonte atualizada há mais tempo é ${rotuloFonte(r.maisAntiga.fonte)}, coletada pela última vez em ${antiga}.`;
+}
+
 /** "em 23/11/2026" (um só dia) ou "de 20/11/2026 a 23/11/2026". */
 export function periodoColeta(min: string | null | undefined, max: string | null | undefined): string {
   const a = formataData(min);

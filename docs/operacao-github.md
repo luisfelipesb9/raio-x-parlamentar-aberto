@@ -4,6 +4,9 @@ Runbook do CI, das dependências e da configuração do repositório para o dia 
 público. Tudo o que muda no GitHub está em arquivo versionado (`.github/`, `scripts/gh_publicar.sh`);
 o que não tem API estável está listado em [O que continua manual](#o-que-continua-manual).
 
+Os workflows de dados (`atualiza-dados.yml`, desligado por padrão, e `frescor-dados.yml`, diário) têm runbook próprio:
+[`operacao-atualizacao.md`](operacao-atualizacao.md).
+
 ## CI (`.github/workflows/ci.yml`)
 
 Roda em `push` para `main` e em todo `pull_request` (sem execução dobrada no PR). Permissão padrão
