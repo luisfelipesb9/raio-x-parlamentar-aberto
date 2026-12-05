@@ -1,0 +1,144 @@
+[
+ {
+  "id": "9324",
+  "variavel": "População residente estimada",
+  "unidade": "Pessoas",
+  "resultados": [
+   {
+    "classificacoes": [],
+    "series": [
+     {
+      "localidade": {
+       "id": "3100104",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste A - MG"
+      },
+      "serie": {
+       "2026": "1000"
+      }
+     },
+     {
+      "localidade": {
+       "id": "3100203",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste B - MG"
+      },
+      "serie": {
+       "2026": "25500"
+      }
+     },
+     {
+      "localidade": {
+       "id": "3100302",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste C - MG"
+      },
+      "serie": {
+       "2026": "..."
+      }
+     },
+     {
+      "localidade": {
+       "id": "3100401",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste D - MG"
+      },
+      "serie": {
+       "2026": "-"
+      }
+     },
+     {
+      "localidade": {
+       "id": "3100500",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste E - MG"
+      },
+      "serie": {
+       "2026": "X"
+      }
+     },
+     {
+      "localidade": {
+       "id": "3100609",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste Zero - MG"
+      },
+      "serie": {
+       "2026": "0"
+      }
+     },
+     {
+      "localidade": {
+       "id": "3500105",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste F - SP"
+      },
+      "serie": {
+       "2026": "300000"
+      }
+     },
+     {
+      "localidade": {
+       "id": "3200102",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Município Teste Sem Sigla"
+      },
+      "serie": {
+       "2026": "42"
+      }
+     },
+     {
+      "localidade": {
+       "id": "310080",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste Seis Digitos - MG"
+      },
+      "serie": {
+       "2026": "777"
+      }
+     },
+     {
+      "localidade": {
+       "id": "3100708",
+       "nivel": {
+        "id": "N6",
+        "nome": "Município"
+       },
+       "nome": "Cidade Teste Outro Ano - MG"
+      },
+      "serie": {
+       "2025": "888"
+      }
+     }
+    ]
+   }
+  ]
+ }
+]
