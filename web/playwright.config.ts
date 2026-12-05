@@ -20,6 +20,10 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
     { name: "mobile-375", use: { ...devices["Desktop Chrome"], viewport: { width: 375, height: 812 }, hasTouch: true } },
+    // Outros motores (issue #21), suíte inteira. Só desktop: o mobile-375 é um viewport, não um navegador.
+    // Instalar com `pnpm exec playwright install firefox webkit`. Para rodar só os de Chromium: --project=desktop --project=mobile-375.
+    { name: "firefox", use: { ...devices["Desktop Firefox"], viewport: { width: 1280, height: 800 } } },
+    { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 } } },
   ],
   webServer: [
     {

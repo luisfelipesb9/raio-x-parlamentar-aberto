@@ -43,7 +43,7 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 | Receita em massa (`--rfb-fonte receita`, `ProvedorReceitaMensal`; ver [ingest-nacional](ampliacao/ingest-nacional.md)) | pronta; rodada real em 30/11/2026 com a competência 2026-11 (32 arquivos, 7,2 GB; 199 s; pico de cerca de 2,0 GB). Só essa competência foi lida |
 | Pipeline nacional (`--nacional`, `make ingest-nacional`/`publicar-nacional`): flags da Câmara, escopo gravado no bruto, `verifica` com CEAP de vários anos | pronto; rodada nacional real em 27/11/2026 (513 deputados), medições em [rodada-nacional](ampliacao/rodada-nacional.md) |
 | DB de amostra (`data/sample/raio_x_sample.duckdb`) | pronto, gerado por `make sample` |
-| web/ (ficha, grafo Cytoscape, perguntar/comparar, glossário) | **pronto**: rotas em `web/src/app` (busca, ficha, grafo, perguntar, comparar, glossário, fontes); lint/test/build e e2e Playwright em desktop e 375px; identidade visual "raio-x" em `web/DESIGN.md` |
+| web/ (ficha, grafo Cytoscape, perguntar/comparar, glossário) | **pronto**: rotas em `web/src/app` (busca, ficha, grafo, perguntar, comparar, glossário, fontes); lint/test/build e e2e Playwright em desktop, 375px e WebKit (verificados); Firefox configurado mas ainda não verificado; axe sem violações sérias nas telas principais (`tests/e2e/axe.spec.ts`); teste manual com leitor de tela pendente ([roteiro](ux/roteiro-leitor-de-tela.md), issue #21); identidade visual "raio-x" em `web/DESIGN.md` |
 | Relatório e roteiro de apresentação | `docs/relatorio/` (este commit) |
 
 ## O que falta
