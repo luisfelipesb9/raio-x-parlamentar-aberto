@@ -68,6 +68,12 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
    seja sobra em disco ou ano que não entrou, sai "não verificado") e `make deploy-check-nacional` (o arquivo nacional, em `data/nacional/`, tem de ser MOVIDO para
    `data/sample/raio_x_publico.duckdb` para ir à Vercel, e a API sobe só pela CLI). Variáveis: `ORIGEM_NACIONAL`, `DESTINO_NACIONAL`, `RELATORIO_NACIONAL`, `ANOS_CEAP`,
    `JANELA_*`, `FONTE_VOTOS`, `LIMITE_RFB`. Detalhes: `docs/ampliacao/ingest-nacional.md`.
+9. **Atualização automática (issue #16), parcial:** `.github/workflows/atualiza-dados.yml` faz a rodada do item 8 no GitHub Actions (semanal; a Receita
+   só é baixada no cron mensal e fica no cache) e, atrás de um segundo interruptor e de aprovação, um deploy de **preview** da API. Entra **desligado**
+   (variáveis `ATUALIZACAO_AGENDADA` e `PUBLICAR_API`) e **nunca foi executado**. `.github/workflows/frescor-dados.yml` roda todo dia desde o merge:
+   lê `/cobertura` da produção (`scripts/checa_frescor.py`) e só avisa se alguma fonte passou de 7 dias. A página "Fontes e método" diz a data da última coleta.
+   Falta: criar os ambientes `coleta`/`producao` e os segredos, rodar em simulação e depois de verdade, decidir o escopo (ano corrente) e a promoção
+   para produção. Runbook, segredos e o que não foi validado: [`operacao-atualizacao.md`](operacao-atualizacao.md).
 
 ## Histórico: resultados na amostra de 20 deputados de MG (40 findings no relatório; 38 na base publicada em 26/11/2026)
 Nota: a base publicada em 26/11/2026 foi recoletada (CEAP, CGU e OpenSanctions baixados de novo) e deu 38 findings (R01 14, R03 2, R04 3, R05 10, R07 9); `make verifica` confere 44 de 44 contra o bruto. Os números abaixo são os do relatório (coleta anterior).
