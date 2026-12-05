@@ -501,6 +501,7 @@ ENTREGA_AO_FETCH = {
     "tse": {"uf": "MG", "ano": 2022, "conjuntos": ("candidatos", "receitas", "votacao")},
     "opensanctions": {"max_entidades": None},
     "rfb": {"cnpjs": [CNPJ_A]},
+    "ibge": {"ano": 2026, "reusar_raw": False},
 }
 
 

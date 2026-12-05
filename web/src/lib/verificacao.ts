@@ -1,4 +1,4 @@
-import { formataPercentual, formataReais } from "./formato";
+import { formataPercentual, formataReais, formataReaisCentavos } from "./formato";
 
 const SEM_DATA = "—";
 const dataBr = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
@@ -31,6 +31,7 @@ const FONTES: Record<string, string> = {
   opensanctions_br_pep: "OpenSanctions: pessoas politicamente expostas (PEP)",
   brasilapi_cnpj: "Receita Federal (via BrasilAPI): empresas e sócios",
   receita_dados_abertos_cnpj: "Receita Federal, dados abertos do CNPJ",
+  ibge_agregados_populacao: "IBGE: população estimada dos municípios",
 };
 
 export const rotuloFonte = (fonte: string): string => FONTES[fonte] ?? fonte.replaceAll("_", " ");
@@ -50,6 +51,7 @@ const TIPOS_DE_FATO: Record<string, string> = {
   pep: "pessoas politicamente expostas",
   empresa: "empresas",
   socio: "sócios",
+  populacao_municipio: "população dos municípios",
 };
 
 /** Tipos de fato de uma fonte, em palavras comuns ("votações, votos, projetos"). */
@@ -71,7 +73,7 @@ const REGRAS: Record<string, string> = {
 
 export const nomeRegra = (regra: string): string => REGRAS[regra] ?? `Regra ${regra}`;
 
-type Tipo ="inteiro" | "decimal" | "percentual" | "fracao" | "reais" | "texto";
+type Tipo ="inteiro" | "decimal" | "percentual" | "fracao" | "reais" | "reais_centavos" | "texto";
 
 const METRICAS: Record<string, { rotulo: string; tipo: Tipo }> = {
   taxa_governismo: { rotulo: "Votos junto com o governo", tipo: "fracao" },
@@ -99,6 +101,10 @@ const METRICAS: Record<string, { rotulo: string; tipo: Tipo }> = {
   n_municipios_resto: { rotulo: "Demais cidades comparadas", tipo: "inteiro" },
   n_emendas: { rotulo: "Emendas", tipo: "inteiro" },
   valor_emendas: { rotulo: "Valor das emendas", tipo: "reais" },
+  emendas_por_habitante: { rotulo: "Emendas por habitante, nas cidades que as receberam", tipo: "reais_centavos" },
+  populacao_destino: { rotulo: "Habitantes dessas cidades (estimativa do IBGE)", tipo: "inteiro" },
+  n_municipios_populacao: { rotulo: "Cidades com população conhecida nessa conta", tipo: "inteiro" },
+  ano_populacao: { rotulo: "Ano da estimativa de população", tipo: "texto" },
   n_emendas_pix_pre_2027: { rotulo: "Emendas Pix", tipo: "inteiro" },
   n_circuitos: { rotulo: "Casos de doador que é sócio de fornecedor", tipo: "inteiro" },
   n_confirmados: { rotulo: "Casos com a identidade confirmada (CPF)", tipo: "inteiro" },
@@ -124,6 +130,8 @@ function formataValor(chave: string, valor: number | string): string {
       return `${decimal.format(valor)}%`;
     case "reais":
       return formataReais(valor);
+    case "reais_centavos":
+      return formataReaisCentavos(valor);
     case "inteiro":
       return inteiro.format(valor);
     case "texto":

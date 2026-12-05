@@ -93,6 +93,24 @@ describe("rotuloMetrica e linhasMetricas", () => {
     expect(por["valor_doado"]).toMatch(/^R\$\s?3\.000$/);
   });
 
+  it("emendas por habitante aparecem em reais com centavos e com texto de leigo (#22)", () => {
+    const linhas = linhasMetricas({ emendas_por_habitante: 87.5, populacao_destino: 26500, n_municipios_populacao: 2, ano_populacao: 2026 });
+    const por = Object.fromEntries(linhas.map((l) => [l.chave, l.valor]));
+    expect(por["emendas_por_habitante"]).toMatch(/^R\$\s?87,50$/);
+    expect(por["populacao_destino"]).toBe("26.500");
+    expect(por["n_municipios_populacao"]).toBe("2");
+    expect(por["ano_populacao"]).toBe("2026");
+    for (const chave of ["emendas_por_habitante", "populacao_destino", "n_municipios_populacao", "ano_populacao"]) {
+      expect(rotuloMetrica(chave)).not.toBe(chave.replaceAll("_", " "));
+    }
+    expect(rotuloMetrica("emendas_por_habitante")).toMatch(/por habitante/i);
+  });
+
+  it("a fonte do IBGE tem nome de leigo e o tipo, palavra comum (#22)", () => {
+    expect(rotuloFonte("ibge_agregados_populacao")).toMatch(/IBGE/);
+    expect(listaTipos(["populacao_municipio"])).toBe("população dos municípios");
+  });
+
   it("sem valores devolve lista vazia", () => {
     expect(linhasMetricas({})).toEqual([]);
   });
