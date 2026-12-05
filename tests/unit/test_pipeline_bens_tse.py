@@ -137,8 +137,47 @@ def test_sem_a_opcao_nenhum_bem_e_buscado():
 
 def test_reusar_raw_e_o_ano_chegam_ao_fetch_bens():
     src = TseComBens([_cand(SQ_FECHA_COMO_CPF, "ANA TESTE", CPF_DEP)], [])
-    _rodar(src, [_dep("1", "ANA TESTE", CPF_DEP)], reusar_raw=True, ano_eleicao=2018)
-    assert src.pedidos_bens == [{"uf": "AA", "ano": 2018, "reusar_raw": True}]
+    _rodar(src, [_dep("1", "ANA TESTE", CPF_DEP)], reusar_raw=True)
+    assert src.pedidos_bens == [{"uf": "AA", "ano": 2022, "reusar_raw": True}]
+
+
+def test_so_a_eleicao_de_2022_e_coletada_outro_ano_e_recusado_antes_de_coletar():
+    src = TseComBens([_cand(SQ_FECHA_COMO_CPF, "ANA TESTE", CPF_DEP)], [])
+    with pytest.raises(ValueError, match="2022"):
+        _rodar(src, [_dep("1", "ANA TESTE", CPF_DEP)], ano_eleicao=2018)
+    assert src.pedidos_bens == []
+
+
+def test_cf_ausente_na_candidatura_bloqueia_os_bens_nao_vira_certeza_maxima():
+    src = TseComBens([], [_bem(SQ_FECHA_COMO_CPF, 1)])
+    cand = Fact(tipo="candidatura", chave=SQ_FECHA_COMO_CPF, fonte="t", id_oficial="x", url="https://x",
+                atributos={"ano": 2022, "uf": "AA", "deputado_id": "1"})  # sem deputado_cf
+    pipe = Pipeline(Store(":memory:"), Opcoes(fontes=("tse",), incluir_bens_tse=True),
+                    registry={"tse": lambda: src}, log=lambda _: None)
+    assert pipe._gravar_bens(src, "AA", [cand], [SQ_FECHA_COMO_CPF]) == 0
+    assert pipe.store.facts_by_tipo("bem_declarado") == []
+
+
+def test_bem_gravado_com_identidade_firme_some_quando_a_identidade_deixa_de_ser_firme():
+    cands = [_cand(SQ_FECHA_COMO_CPF, "ANA TESTE", partido="PX")]
+    bens = [_bem(SQ_FECHA_COMO_CPF, 1)]
+    store, _ = _rodar(TseComBens(cands, bens), [_dep("1", "ANA TESTE", partido="PX")])
+    assert [f.atributos["deputado_cf"] for f in store.facts_by_tipo("bem_declarado")] == [0.8]
+    assert [f.chave for f in store.bens_do_deputado("1")] == [f"2022:{SQ_FECHA_COMO_CPF}:1"]
+    # aparece um homônimo na mesma UF: a candidatura cai para 0,7 e, desta vez, SEM --bens-tse
+    store, _ = _rodar(TseComBens(cands, bens), [_dep("2", "ANA TESTE", partido="PY")], store,
+                      incluir_bens_tse=False)
+    assert store.facts_by_tipo("candidatura")[0].atributos["deputado_cf"] == 0.7
+    assert store.facts_by_tipo("bem_declarado") == []
+    assert store.bens_do_deputado("1") == []
+
+
+def test_sem_a_flag_o_bem_de_quem_continua_com_identidade_firme_e_preservado():
+    cands = [_cand(SQ_FECHA_COMO_CPF, "ANA TESTE", CPF_DEP)]
+    deps = [_dep("1", "ANA TESTE", CPF_DEP)]
+    store, _ = _rodar(TseComBens(cands, [_bem(SQ_FECHA_COMO_CPF, 1)]), deps)
+    store, _ = _rodar(TseComBens(cands, []), deps, store, incluir_bens_tse=False)
+    assert len(store.facts_by_tipo("bem_declarado")) == 1
 
 
 def test_regravar_remove_o_bem_que_sumiu_e_preserva_o_de_outra_uf():
@@ -159,6 +198,20 @@ def test_fonte_sem_fetch_bens_com_a_opcao_ligada_falha_antes_de_coletar():
 
     with pytest.raises(ValueError, match="fetch_bens"):
         _rodar(Antiga(client=object()), [])
+
+
+def test_linhas_descartadas_na_leitura_sao_avisadas_so_com_a_contagem():
+    class Descarta(TseComBens):
+        def fetch_bens(self, uf, ano=2022, reusar_raw=False):
+            return {**super().fetch_bens(uf, ano, reusar_raw), "linhas_descartadas": 3}
+
+    logs: list[str] = []
+    src = Descarta([_cand(SQ_FECHA_COMO_CPF, "ANA TESTE", CPF_DEP)], [_bem(SQ_FECHA_COMO_CPF, 1)])
+    store = Store(":memory:")
+    store.upsert_facts([_dep("1", "ANA TESTE", CPF_DEP)])
+    Pipeline(store, Opcoes(fontes=("tse",), incluir_bens_tse=True), registry={"tse": lambda: src},
+             log=logs.append).executar()
+    assert any("3 linha(s) descartada(s)" in m for m in logs)
 
 
 def test_cli_tem_a_flag_bens_tse_desligada_por_padrao():

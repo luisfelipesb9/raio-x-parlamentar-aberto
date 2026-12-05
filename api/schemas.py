@@ -76,6 +76,9 @@ class DeclaracaoBens(BaseModel):
 
 class BensDeclaradosResposta(BaseModel):
     deputado_id: str
+    # False: a base não tem nenhum bem declarado (a coleta é opcional). Nesse caso a lista vazia não diz
+    # nada sobre o deputado, e a ficha não mostra o bloco.
+    fonte_na_base: bool
     declaracoes: list[DeclaracaoBens]  # mais recente primeiro; vazia se não há dado
     aviso: str
 

@@ -7,7 +7,7 @@ Três zips por eleição, cada um com um CSV por UF (latin-1, ';', tudo entre as
   → `votos_municipio`
 - bem_candidato/bem_candidato_2022.zip (~3 MB; um CSV por UF, de todos os cargos) → `bem_declarado`
   (ADR-013; contexto, nunca regra). A descrição livre do bem (endereço, placa, conta, nome de
-  terceiro) NÃO é lida: só categoria do TSE e valor.
+  terceiro) NÃO é guardada: a linha é lida, mas só categoria do TSE e valor são copiadas.
 Os zips grandes NÃO são baixados inteiros: o servidor aceita HTTP Range, então só o diretório
 central do zip e o membro da UF pedida (receitas MG ≈ 2 MB; votação MG ≈ 70 MB comprimidos) são
 transferidos, em streaming. Só linhas de Deputado Federal são mantidas e os votos por zona são
@@ -64,10 +64,12 @@ _CONJUNTOS: dict[str, tuple[str, str, tuple[str, ...]]] = {
 }
 # Bens declarados: o arquivo não tem DS_CARGO (traz todos os cargos), então fica fora de _CONJUNTOS e
 # quem filtra pelos candidatos da base é o pipeline. Não há coluna de descrição aqui de propósito
-# (DS_BEM_CANDIDATO, texto livre, pode ter endereço, placa, conta e nome de terceiros: ADR-013).
+# (DS_BEM_CANDIDATO, texto livre, pode ter endereço, placa, conta e nome de terceiros: ADR-013). Só
+# as colunas daqui são copiadas da linha; o resto é descartado na leitura.
 _BENS = (f"{CDN}/bem_candidato/bem_candidato_{{ano}}.zip", "bem_candidato_{ano}_{uf}.csv",
          ("ANO_ELEICAO", "SG_UF", "SQ_CANDIDATO", "NR_ORDEM_BEM_CANDIDATO",
           "CD_TIPO_BEM_CANDIDATO", "DS_TIPO_BEM_CANDIDATO", "VR_BEM_CANDIDATO"))
+_CATEGORIA_MAX = 120  # a maior categoria do TSE tem ~60 caracteres; texto bem maior não é categoria
 _CARGO = "deputado federal"
 _CHUNK = 1 << 20  # cada GET com Range traz até 1 MiB
 
@@ -125,6 +127,12 @@ def _valor(texto: Any) -> float | None:
 def _inteiro(texto: Any) -> int | None:
     s = str(texto if texto is not None else "").strip()
     return int(s) if re.fullmatch(r"\d+", s) else None
+
+
+def _categoria_bem(texto: Any) -> str | None:
+    """Categoria do bem no texto do TSE, ou None se vazia ou longa demais para ser categoria."""
+    s = _limpo(texto)
+    return s if s is not None and len(s) <= _CATEGORIA_MAX else None
 
 
 def _ano(texto: Any, padrao: int) -> int:
@@ -212,9 +220,14 @@ class TseSource(Source):
 
     @staticmethod
     def _csv(z: zipfile.ZipFile, membro: str, colunas: tuple[str, ...],
-             so_deputado_federal: bool) -> Iterator[dict]:
+             so_deputado_federal: bool, descartadas: dict[str, int] | None = None) -> Iterator[dict]:
         """Linhas do CSV (latin-1, ';') em streaming, só com as colunas pedidas. A coluna que não
-        está no cabeçalho é erro; as demais colunas do arquivo nunca saem daqui."""
+        está no cabeçalho é erro; as demais colunas do arquivo nunca saem daqui.
+
+        Com `descartadas` (um contador), o modo é estrito: só vale a linha com exatamente as colunas
+        do cabeçalho. Linha malformada (aspas internas sem escape e `;` num texto livre) vem com
+        colunas a mais e deslocaria texto de uma coluna para a outra: é descartada e contada, sem
+        registrar o conteúdo."""
         with z.open(membro) as bruto, io.TextIOWrapper(bruto, encoding="latin-1",
                                                        newline="") as f:
             leitor = csv.reader(f, delimiter=";")
@@ -226,6 +239,9 @@ class TseSource(Source):
             ultimo = max(idx.values())
             i_cargo = idx.get("DS_CARGO", -1)
             for linha in leitor:
+                if descartadas is not None and len(linha) != len(cab):
+                    descartadas["n"] = descartadas.get("n", 0) + 1
+                    continue
                 if len(linha) > ultimo and (not so_deputado_federal
                                             or _eh_deputado_federal(linha[i_cargo])):
                     yield {c: linha[i] for c, i in idx.items()}
@@ -335,13 +351,29 @@ class TseSource(Source):
               and isinstance(parte.get("bens"), list))
         return parte if ok else None
 
+    @staticmethod
+    def _bem_bruto(r: dict) -> dict | None:
+        """A linha como vai ao bruto local: valor e inteiros já normalizados (nunca a string crua) e
+        só se a linha parece de fato um bem (SQ numérico, código numérico e categoria curta); senão
+        None, e o chamador descarta e conta."""
+        sq = str(r["SQ_CANDIDATO"]).strip()
+        codigo, categoria = _inteiro(r["CD_TIPO_BEM_CANDIDATO"]), _categoria_bem(r["DS_TIPO_BEM_CANDIDATO"])
+        if not re.fullmatch(r"\d+", sq) or codigo is None or categoria is None:
+            return None
+        valor = _valor(r["VR_BEM_CANDIDATO"])
+        return {"ANO_ELEICAO": str(r["ANO_ELEICAO"]).strip(), "SG_UF": str(r["SG_UF"]).strip(),
+                "SQ_CANDIDATO": sq, "NR_ORDEM_BEM_CANDIDATO": _inteiro(r["NR_ORDEM_BEM_CANDIDATO"]),
+                "CD_TIPO_BEM_CANDIDATO": codigo, "DS_TIPO_BEM_CANDIDATO": categoria,
+                "VR_BEM_CANDIDATO": valor if valor is not None and valor >= 0 else None}
+
     def fetch_bens(self, uf: str, ano: int = 2022, reusar_raw: bool = False) -> dict:
         """Bens declarados dos candidatos de UMA UF (todos os cargos; o arquivo não traz o cargo).
 
         Lê só o membro `bem_candidato_{ano}_{UF}.csv` do zip por HTTP Range e guarda, por linha,
         apenas a categoria do bem (código e descrição do TSE), o valor e a chave do candidato; a
-        descrição livre do bem não é lida (ADR-013). Grava `data/raw/tse/tse_bens_{ano}_{UF}.json`
-        e devolve {"ano", "uf", "bens"}. Com `reusar_raw`, o bruto da UF já gravado é devolvido
+        descrição livre do bem não é guardada (ADR-013). Grava `data/raw/tse/tse_bens_{ano}_{UF}.json`
+        e devolve {"ano", "uf", "bens", "linhas_descartadas"} (linha malformada ou sem cara de bem é
+        descartada e contada, sem guardar o conteúdo). Com `reusar_raw`, o bruto da UF já gravado é devolvido
         sem rede. Quem restringe aos candidatos da base é o pipeline."""
         if not re.fullmatch(r"[A-Za-z]{2}", uf or ""):
             raise ValueError(f"uf inválida: {uf!r} (esperado sigla de 2 letras, ex.: 'MG')")
@@ -350,11 +382,17 @@ class TseSource(Source):
             return parte
         url, modelo, colunas = _BENS
         membro = modelo.format(ano=ano, uf=uf)
+        contagem: dict[str, int] = {}
+        bens: list[dict] = []
         with self._abrir_zip(url.format(ano=ano)) as z:
             if membro not in z.namelist():
                 raise ValueError(f"zip do TSE sem o arquivo {membro}")
-            parte = {"ano": ano, "uf": uf,
-                     "bens": list(self._csv(z, membro, colunas, so_deputado_federal=False))}
+            for r in self._csv(z, membro, colunas, so_deputado_federal=False, descartadas=contagem):
+                if (linha := self._bem_bruto(r)) is None:
+                    contagem["n"] = contagem.get("n", 0) + 1
+                else:
+                    bens.append(linha)
+        parte = {"ano": ano, "uf": uf, "bens": bens, "linhas_descartadas": contagem.get("n", 0)}
         self.save_raw(f"tse_bens_{ano}_{uf}.json", parte)
         return parte
 
@@ -525,7 +563,7 @@ class TseSource(Source):
                 atributos={
                     "ano": a, "sq_candidato": sq, "ordem": ordem,
                     "tipo_bem_codigo": _inteiro(r.get("CD_TIPO_BEM_CANDIDATO")),
-                    "tipo_bem": _limpo(r.get("DS_TIPO_BEM_CANDIDATO")),
+                    "tipo_bem": _categoria_bem(r.get("DS_TIPO_BEM_CANDIDATO")),
                     "valor": valor if valor is not None and valor >= 0 else None,
                 }))
         return facts

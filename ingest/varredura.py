@@ -72,9 +72,15 @@ def _textos(valor: Any, caminho: str) -> Iterator[tuple[str, str]]:
     elif isinstance(valor, list):
         for v in valor:
             yield from _textos(v, caminho)
-    elif valor is not None and not isinstance(valor, float):
-        # float é valor em reais (CPF é sempre texto ou inteiro): `123456789.12` fecha como CPF em ~1%
+    elif valor is not None:
         yield caminho, str(valor)
+
+
+def _valor_em_reais(f: Fact, campo: str) -> bool:
+    """`bem_declarado.valor` em float é dinheiro, não CPF: `123456789.12` fecha como CPF em ~1% dos
+    casos (bem acima de R$ 100 milhões). A exceção é só deste tipo e deste campo: CPF gravado como
+    float em qualquer outro lugar continua sendo acusado."""
+    return (f.tipo, campo) == ("bem_declarado", "valor") and isinstance(f.atributos.get("valor"), float)
 
 
 def cpfs_integros(fatos: Iterable[Fact]) -> list[Achado]:
@@ -83,6 +89,8 @@ def cpfs_integros(fatos: Iterable[Fact]) -> list[Achado]:
         campos = [("chave", f.chave), ("id_oficial", f.id_oficial), ("url", f.url or "")]
         campos += list(_textos(f.atributos, ""))
         for campo, texto in campos:
+            if _valor_em_reais(f, campo):
+                continue
             if (f.tipo, campo) in PERMITIDOS or campo.rsplit(".", 1)[-1] in ATRIBUTOS_ID_PUBLICO:
                 continue
             if tem_cpf(texto):

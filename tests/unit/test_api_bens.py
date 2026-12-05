@@ -36,19 +36,40 @@ def bem(sq: str, ordem: int, tipo: str, valor: float | None, dep: str | None, an
                 id_oficial=f"{sq}:{ordem}", url=URL_ZIP, atributos=at)
 
 
+def cand(sq: str, dep: str, cf: float | None, ano: int = 2022) -> Fact:
+    at = {"ano": ano, "nome": "x", "uf": "MG", "deputado_id": dep}
+    if cf is not None:
+        at["deputado_cf"] = cf
+    return F("candidatura", sq, **at)
+
+
 def fatos() -> list[Fact]:
     return [
         F("deputado", "1", nome="Ana Souza", partido="ABC", uf="MG"),
         F("deputado", "2", nome="Bia Lima", partido="ABC", uf="SP"),
         F("deputado", "3", nome="Caio Reis", partido="XYZ", uf="BA"),
         F("deputado", "4", nome="Duda Melo", partido="XYZ", uf="BA"),
-        bem("S4", 1, "Casa", 1000.0, "4", ano=2018),
-        bem("S4", 1, "Casa", 2000.0, "4"),
+        F("deputado", "5", nome="Eva Lopes", partido="XYZ", uf="BA"),
+        F("deputado", "6", nome="Fábio Reis", partido="XYZ", uf="BA"),
+        F("deputado", "7", nome="Gil Prado", partido="XYZ", uf="BA"),
+        # dep 1: candidatura de 2022 ligada com cf 0,8 (os bens carimbados com outro cf não valem)
+        cand("S1", "1", 0.8),
         bem("S1", 2, "Veículo automotor terrestre: caminhão, automóvel, moto, etc.", 45000.0, "1"),
-        bem("S1", 1, "Casa", 350000.5, "1", cf=0.8),
+        bem("S1", 1, "Casa", 350000.5, "1", cf=1.0),
         bem("S1", 3, "Depósito bancário em conta corrente no País", None, "1"),
+        # dep 2: só tem declaração de 2018, e só 2022 é exposto (ADR-013)
+        cand("S9", "2", 1.0, ano=2018),
         bem("S9", 1, "Casa", 10.0, "2", ano=2018),
-        bem("S9", 2, "Casa", 20.0, None),  # sem deputado_id: nunca aparece na ficha de ninguém
+        bem("S8", 2, "Casa", 20.0, None),  # sem deputado_id: nunca aparece na ficha de ninguém
+        # dep 4: 2018 e 2022; só a de 2022 aparece
+        cand("S4old", "4", 1.0, ano=2018), bem("S4old", 1, "Casa", 1000.0, "4", ano=2018),
+        cand("S4", "4", 1.0), bem("S4", 1, "Casa", 2000.0, "4"),
+        # dep 5: o bem foi carimbado com cf 0,8, mas a candidatura de hoje só tem 0,7: não vale
+        cand("S5", "5", 0.7), bem("S5", 1, "Casa", 30.0, "5", cf=0.8),
+        # dep 6: candidatura sem deputado_cf (dado sensível: cf ausente bloqueia)
+        cand("S6", "6", None), bem("S6", 1, "Casa", 40.0, "6"),
+        # dep 7: não há candidatura que sustente a ligação
+        bem("S7", 1, "Casa", 50.0, "7"),
     ]
 
 
@@ -91,7 +112,7 @@ def test_declaracao_traz_fonte_link_e_nivel_de_certeza_da_identidade(client):
     [d] = client.get("/deputados/1/bens").json()["declaracoes"]
     assert d["url_fonte"] == URL_ZIP
     assert d["url_consulta"].startswith("https://divulgacandcontas.tse.jus.br")
-    assert (d["cf"], d["nivel"]) == (0.8, "alta")  # o menor cf entre os itens da declaração
+    assert (d["cf"], d["nivel"]) == (0.8, "alta")  # o cf vem da candidatura de hoje, não do carimbo do bem
 
 
 def test_aviso_e_neutro_diz_autodeclaracao_e_nao_acusa(client):
@@ -109,9 +130,32 @@ def test_deputado_sem_bens_responde_200_com_lista_vazia_e_o_mesmo_aviso(client):
 
 
 def test_bem_sem_deputado_id_nao_aparece_na_ficha_de_ninguem(client):
-    todos = [i for d in (1, 2, 3) for dec in client.get(f"/deputados/{d}/bens").json()["declaracoes"]
+    todos = [i for d in range(1, 8) for dec in client.get(f"/deputados/{d}/bens").json()["declaracoes"]
              for i in dec["itens"]]
     assert 20.0 not in [i["valor"] for i in todos]
+
+
+def test_so_a_eleicao_de_2022_e_exposta_e_2018_fica_de_fora(client):
+    assert client.get("/deputados/2/bens").json()["declaracoes"] == []
+    decl = client.get("/deputados/4/bens").json()["declaracoes"]
+    assert [(d["ano"], [i["valor"] for i in d["itens"]]) for d in decl] == [(2022, [2000.0])]
+
+
+@pytest.mark.parametrize("dep", ["5", "6", "7"], ids=["cf-07-hoje", "cf-ausente", "sem-candidatura"])
+def test_bem_sem_ligacao_firme_hoje_nao_aparece_mesmo_carimbado_com_cf_alto(client, dep):
+    assert client.get(f"/deputados/{dep}/bens").json()["declaracoes"] == []
+
+
+def test_fonte_na_base_e_verdadeira_quando_ha_bens_ingeridos(client):
+    assert client.get("/deputados/3/bens").json()["fonte_na_base"] is True
+
+
+def test_sem_nenhum_bem_na_base_a_resposta_diz_que_a_fonte_nao_esta_na_base(tmp_path):
+    s = Store(tmp_path / "sem_bens.duckdb")
+    s.upsert_facts([F("deputado", "1", nome="Ana", partido="A", uf="MG")])
+    with TestClient(create_app(store=s)) as c:
+        corpo = c.get("/deputados/1/bens").json()
+    assert corpo["fonte_na_base"] is False and corpo["declaracoes"] == []
 
 
 def _chaves(obj) -> set[str]:
@@ -122,17 +166,11 @@ def _chaves(obj) -> set[str]:
     return set()
 
 
-def test_varias_eleicoes_ficam_separadas_por_ano_sem_soma_nem_comparacao(client):
-    corpo = client.get("/deputados/2/bens").json()
-    assert [d["ano"] for d in corpo["declaracoes"]] == [2018]
-    assert _chaves(corpo) == {"deputado_id", "declaracoes", "aviso", "ano", "sq_candidato", "itens",
-                              "cf", "nivel", "url_fonte", "url_consulta", "ordem", "tipo", "valor"}
-
-
-def test_duas_eleicoes_vem_a_mais_recente_primeiro_cada_uma_com_os_seus_itens(client):
-    decl = client.get("/deputados/4/bens").json()["declaracoes"]
-    assert [(d["ano"], [i["valor"] for i in d["itens"]]) for d in decl] == [
-        (2022, [2000.0]), (2018, [1000.0])]
+def test_resposta_nao_tem_campo_de_soma_nem_de_comparacao(client):
+    corpo = client.get("/deputados/1/bens").json()
+    assert _chaves(corpo) == {"deputado_id", "declaracoes", "aviso", "fonte_na_base", "ano",
+                              "sq_candidato", "itens", "cf", "nivel", "url_fonte", "url_consulta",
+                              "ordem", "tipo", "valor"}
 
 
 def test_deputado_inexistente_e_404(client):
@@ -148,7 +186,7 @@ def test_bancos_de_trabalho_e_publico_respondem_igual(bancos):
     respostas = []
     for banco in bancos:
         with TestClient(create_app(banco)) as c:
-            respostas.append([c.get(f"/deputados/{d}/bens").json() for d in ("1", "2", "3")])
+            respostas.append([c.get(f"/deputados/{d}/bens").json() for d in "1234567"])
     assert respostas[0] == respostas[1]
 
 

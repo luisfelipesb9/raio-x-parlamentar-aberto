@@ -41,5 +41,5 @@ Mudar este arquivo = ADR.
 
 ## Nota (ADR-013): bem_declarado
 - `bem_declarado` é **contexto**, nunca insumo de regra: sem predicado, sem finding, sem nó no grafo, sem soma nem comparação (nem entre eleições).
-- A descrição livre do bem (`DS_BEM_CANDIDATO`) não é lida nem gravada (pode ter endereço, placa, conta e nome de terceiros). `valor` é o declarado, em reais; `None` quando o TSE não informa. `deputado_id` só existe quando a candidatura foi ligada ao deputado com `deputado_cf` ≥ 0,8.
+- A descrição livre do bem (`DS_BEM_CANDIDATO`) não é guardada (pode ter endereço, placa, conta e nome de terceiros): a linha é lida, mas só categoria e valor são copiados. `valor` é o declarado, em reais; `None` quando o TSE não informa. `deputado_id` só existe quando a candidatura foi ligada ao deputado com `deputado_cf` presente e ≥ 0,8 (a API confere de novo na leitura). Só a eleição de 2022 é coletada e exposta.
 - `chave` e `id_oficial` embutem o SQ_CANDIDATO (11 dígitos); a varredura de CPF os aceita (#55). `CONTRACT_VERSION` não muda (ver o ADR).

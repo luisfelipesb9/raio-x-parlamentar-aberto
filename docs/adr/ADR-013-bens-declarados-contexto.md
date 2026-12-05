@@ -20,17 +20,31 @@ informa, é ilegível ou negativo) e, quando o candidato foi ligado a um deputad
 mesma declaração ganha `#2`, `#3` na chave; sem ordem válida a chave usa `sem-ordem`.
 
 **O que é gravado e o que não é.**
-- A descrição livre do bem **nunca é lida**: `DS_BEM_CANDIDATO` não está na lista de colunas do plugin, então não existe em memória, no
-  bruto local (`data/raw/tse/tse_bens_{ano}_{UF}.json`), no banco de trabalho, no banco público nem na API. Também ficam de fora as datas
-  de atualização e o resto das colunas administrativas.
+- A descrição livre do bem **nunca é guardada**: `DS_BEM_CANDIDATO` não está na lista de colunas do plugin. O leitor de CSV lê a linha
+  inteira do arquivo, mas copia só as 7 colunas listadas e descarta o resto na hora; por isso a descrição não chega ao bruto local
+  (`data/raw/tse/tse_bens_{ano}_{UF}.json`), ao banco de trabalho, ao banco público, à API nem a log (o descarte registra só uma
+  contagem). Também ficam de fora as datas de atualização e as demais colunas administrativas.
+- **Leitura estrita.** Só vale a linha com exatamente as colunas do cabeçalho: aspas internas sem escape somadas a um `;` na descrição
+  criam colunas a mais e deslocariam um trecho da descrição para outro campo (valor, ou categoria se as colunas viessem em outra
+  ordem). Linha com número de colunas diferente, SQ não numérico, código de categoria não numérico ou categoria vazia ou com mais de 120
+  caracteres é descartada e contada (`linhas_descartadas` no bruto e uma linha de aviso no pipeline). O valor vai ao bruto já
+  normalizado (número em reais ou `None`; negativo vira `None`), nunca como texto cru. Limite: um deslocamento que preserve o número de
+  colunas e passe nessas validações não seria detectado; a garantia é a de que só texto curto e plausível de categoria chega ao banco.
 - O bruto local guarda as linhas de **todos os cargos** da UF (o arquivo não tem a coluna de cargo), só com as 7 colunas usadas. Só
   entram no banco os bens de candidatos que a resolução ligou a um deputado.
 - Defesa em profundidade: se algum texto de `bem_declarado` um dia trouxer CPF, a pseudonimização o troca por hash e a varredura o acusa
   (teste com CPF plantado).
 
 **Quem recebe bens.** Patrimônio é dado sensível, então só se liga ao deputado a candidatura resolvida com certeza **≥ 0,8** (CPF íntegro
-igual, ou nome e UF únicos nos dois sentidos). O desempate só por partido (0,7), aceito para a candidatura, **não basta** aqui.
-`deputado_cf` acompanha o fato e a API mostra o nível. Deputado sem ligação firme fica sem bens.
+igual, ou nome e UF únicos nos dois sentidos). O desempate só por partido (0,7), aceito para a candidatura, **não basta** aqui, e
+`deputado_cf` **ausente bloqueia** (nunca vale 1,0). Deputado sem ligação firme fica sem bens. A identidade é conferida em dois lugares,
+para não sobreviver a uma mudança: (1) a **API deriva a ligação na leitura**, da candidatura de hoje (mesmo SQ e ano, `deputado_id` do
+deputado e `deputado_cf` ≥ 0,8), e usa o `cf` dela, não o carimbo gravado no bem; (2) o passo `tse` **apaga**, mesmo sem `--bens-tse`,
+os bens dos SQ que não têm mais dono firme (por exemplo, quando aparece um homônimo na mesma UF e a candidatura cai para 0,7).
+
+**Só a eleição de 2022.** É a única coletada e exposta (`ANO_BENS`): `--bens-tse` com outro `--ano-eleicao` é recusado antes de coletar
+e a API só devolve 2022, mesmo que haja fato de outro ano na base. Mostrar mais de uma declaração exige decidir antes como apresentá-las
+sem convidar à comparação; isso é um novo ADR.
 
 **Coleta opt-in.** `--bens-tse` (padrão desligado), dentro do passo `tse`: uma UF por vez, por HTTP Range só do membro da UF,
 com `--reusar-raw` e manifesto como nas demais coletas. Em `make ingest-nacional`: `ARGS="--bens-tse"`.
@@ -38,7 +52,9 @@ com `--reusar-raw` e manifesto como nas demais coletas. Em `make ingest-nacional
 **Exposição.** `GET /deputados/{id}/bens` (somente leitura): bens agrupados por eleição, cada um só com `ordem`, `tipo` (categoria) e
 `valor`; `cf` e `nivel` da identificação; `url_fonte` (arquivo oficial) e `url_consulta` (DivulgaCandContas); e um `aviso` fixo: "Bens
 declarados à Justiça Eleitoral por quem se candidatou. É autodeclaração e não é verificada por este site. [...] Não indica
-irregularidade." Deputado sem bens recebe 200 com lista vazia. Na ficha, o conteúdo fica em "Dados e verificação", **não** entre os
+irregularidade." Deputado sem bens recebe 200 com lista vazia, e `fonte_na_base` diz se a base tem algum bem ingerido: com a coleta desligada (o padrão)
+é `false`, e a ficha **esconde o bloco**, porque lista vazia não quer dizer que o deputado não declarou nada. Com a fonte na base e sem
+bens ligados ao deputado, a ficha diz que isso não permite concluir nada (pode não ter sido possível ligar a candidatura com certeza). Na ficha, o conteúdo fica em "Dados e verificação", **não** entre os
 alertas. `bem_declarado` entra em `TIPOS_INTEGRAIS` da publicação (só categoria e valor, só de deputados), para o banco público enxuto
 responder igual ao de trabalho.
 
@@ -47,9 +63,11 @@ patrimônio; somar, comparar, ranquear ou calcular variação de bens (nem dentr
 patrimônio no grafo; cor, selo ou texto de risco ligado a valor. A API não devolve total.
 
 **Varredura de CPF.** `bem_declarado.chave` e `.id_oficial` entram em `PERMITIDOS` (embutem o SQ_CANDIDATO, id público de 11 dígitos
-que em cerca de 1% dos casos fecha como CPF; mesma situação da #55 para `votos_municipio`), e `sq_candidato` já era ignorado. Valor
-`float` (reais) deixa de ser lido como texto na varredura: `123456789.12` fecha como CPF em cerca de 1% dos casos e só um bem de mais
-de R$ 100 milhões o produziria.
+que em cerca de 1% dos casos fecha como CPF; mesma situação da #55 para `votos_municipio`), e `sq_candidato` já era ignorado. Um
+`float` em `bem_declarado.valor` (reais) deixa de ser lido como texto na varredura: `123456789.12` fecha como CPF em cerca de 1% dos
+casos e só um bem de mais de R$ 100 milhões o produziria. A exceção é **exatamente** `(bem_declarado, valor)` com valor `float`: CPF
+gravado como float em qualquer outro tipo ou campo continua sendo acusado (testado). Observação fora do escopo: a pseudonimização
+da ingestão também não troca CPF que chegue como float; isso já era assim.
 
 **Versão do contrato.** `CONTRACT_VERSION` **permanece 0.2.0**. Nada em `contracts/` muda (`Fact.tipo` é texto livre) e o endpoint é novo
 e aditivo; o precedente é a nota da Onda 4 (CNPJ alfanumérico), que mudou `fact_types.md` sem subir a versão. A ADR-007 subiu a versão

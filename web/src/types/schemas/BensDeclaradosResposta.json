@@ -116,6 +116,10 @@
       "title": "Deputado Id",
       "type": "string"
     },
+    "fonte_na_base": {
+      "title": "Fonte Na Base",
+      "type": "boolean"
+    },
     "declaracoes": {
       "items": {
         "$ref": "#/$defs/DeclaracaoBens"
@@ -130,6 +134,7 @@
   },
   "required": [
     "deputado_id",
+    "fonte_na_base",
     "declaracoes",
     "aviso"
   ],

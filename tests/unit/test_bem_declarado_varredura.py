@@ -53,3 +53,22 @@ def test_pseudonimizacao_troca_cpf_que_aparecer_em_texto_do_bem_e_a_varredura_fe
     [f] = pseudonimizar_fatos([bem(tipo_bem=f"Casa de {CPF_TERCEIRO}")], SAL)
     assert f.atributos["tipo_bem"] == f"Casa de {hash_cpf(CPF_TERCEIRO, SAL)}"
     assert cpfs_integros([f]) == []
+
+
+# ---------- a exceção do float vale só para bem_declarado.valor ----------
+
+def test_cpf_gravado_como_float_em_outro_tipo_continua_acusado():
+    f = Fact(tipo="despesa_ceap", chave="d1", fonte="t", id_oficial="d1", url="https://x",
+             atributos={"cpf": float(f"{CPF_TERCEIRO}.00")})
+    assert [(a.tipo, a.campo) for a in cpfs_integros([f])] == [("despesa_ceap", "cpf")]
+
+
+def test_cpf_em_float_em_outro_campo_do_proprio_bem_tambem_e_acusado():
+    achados = cpfs_integros([bem(tipo_bem_codigo=float(f"{CPF_TERCEIRO}.00"))])
+    assert [(a.tipo, a.campo) for a in achados] == [("bem_declarado", "tipo_bem_codigo")]
+
+
+def test_cpf_em_float_em_valor_de_outro_tipo_continua_acusado():
+    f = Fact(tipo="doacao", chave="r1", fonte="t", id_oficial="r1", url="https://x",
+             atributos={"valor": float(f"{CPF_TERCEIRO}.00")})
+    assert [(a.tipo, a.campo) for a in cpfs_integros([f])] == [("doacao", "valor")]

@@ -82,8 +82,10 @@ AVISO_BENS = (
     "comparamos patrimônio.")
 
 
-def _bens(dep_id: str, fatos: list[Fact]) -> BensDeclaradosResposta:
-    """Agrupa os bens por eleição (mais recente primeiro). Sem soma, comparação ou ranking."""
+def _bens(dep_id: str, fatos: list[Fact], fonte_na_base: bool) -> BensDeclaradosResposta:
+    """Agrupa os bens por eleição (hoje só 2022 chega aqui). Sem soma, comparação ou ranking.
+    `deputado_cf` ausente bloqueia o fato: para patrimônio, falta de certeza não vira certeza máxima."""
+    fatos = [f for f in fatos if f.atributos.get("deputado_cf") is not None]
     por_ano: dict[int, list[Fact]] = {}
     for f in fatos:
         por_ano.setdefault(int(f.atributos["ano"]), []).append(f)
@@ -91,13 +93,14 @@ def _bens(dep_id: str, fatos: list[Fact]) -> BensDeclaradosResposta:
     for ano in sorted(por_ano, reverse=True):
         bens = sorted(por_ano[ano], key=lambda f: (f.atributos.get("ordem") is None,
                                                    f.atributos.get("ordem") or 0, f.chave))
-        cf = min(float(f.atributos.get("deputado_cf") or 1.0) for f in bens)
+        cf = min(float(f.atributos["deputado_cf"]) for f in bens)
         declaracoes.append(DeclaracaoBens(
             ano=ano, sq_candidato=str(bens[0].atributos["sq_candidato"]),
             itens=[BemDeclarado(ordem=f.atributos.get("ordem"), tipo=f.atributos.get("tipo_bem"),
                                 valor=f.atributos.get("valor")) for f in bens],
             cf=cf, nivel=Nivel.from_cf(cf), url_fonte=bens[0].url, url_consulta=URL_DIVULGACAND))
-    return BensDeclaradosResposta(deputado_id=dep_id, declaracoes=declaracoes, aviso=AVISO_BENS)
+    return BensDeclaradosResposta(deputado_id=dep_id, fonte_na_base=fonte_na_base,
+                                 declaracoes=declaracoes, aviso=AVISO_BENS)
 
 
 def _categorias(fs: list[Finding]) -> list[ResumoCategoria]:
@@ -215,7 +218,7 @@ def create_app(db_path: str | Path | None = None, *, store: Store | None = None,
         snap = state.snapshot()
         if deputado_id not in snap.deputados:
             raise HTTPException(404, f"Deputado {deputado_id} não encontrado.")
-        return _bens(deputado_id, state.bens_do_deputado(deputado_id))
+        return _bens(deputado_id, *state.bens_do_deputado(deputado_id))
 
     @app.get("/deputados/{deputado_id}/metricas", response_model=MetricasDeputadoResposta,
              responses=NAO_ENCONTRADO)

@@ -52,6 +52,12 @@ def fatos(bruto) -> list:
     return TseSource(client=object()).normalize(bruto)
 
 
+def _linha_bruta(**campos) -> dict:
+    base = {"ANO_ELEICAO": "2022", "SG_UF": "XX", "SQ_CANDIDATO": SQ, "NR_ORDEM_BEM_CANDIDATO": "1",
+            "CD_TIPO_BEM_CANDIDATO": "12", "DS_TIPO_BEM_CANDIDATO": "Casa", "VR_BEM_CANDIDATO": "10,00"}
+    return {**base, **{("SQ_CANDIDATO" if k == "SQ" else k): v for k, v in campos.items()}}
+
+
 def _por_chave(fatos) -> dict:
     return {f.chave: f for f in fatos}
 
@@ -60,7 +66,8 @@ def _por_chave(fatos) -> dict:
 
 def test_fetch_bens_devolve_so_as_colunas_que_o_normalize_usa(bruto):
     assert bruto["ano"] == 2022 and bruto["uf"] == "XX"
-    assert len(bruto["bens"]) == 8  # todas as linhas do arquivo (todos os cargos)
+    assert len(bruto["bens"]) == 7  # linhas do arquivo (todos os cargos) menos as 2 descartadas
+    assert bruto["linhas_descartadas"] == 2  # a sem SQ_CANDIDATO e a malformada (colunas a mais)
     assert set(bruto["bens"][0]) == {
         "ANO_ELEICAO", "SG_UF", "SQ_CANDIDATO", "NR_ORDEM_BEM_CANDIDATO", "CD_TIPO_BEM_CANDIDATO",
         "DS_TIPO_BEM_CANDIDATO", "VR_BEM_CANDIDATO"}
@@ -69,13 +76,14 @@ def test_fetch_bens_devolve_so_as_colunas_que_o_normalize_usa(bruto):
 def test_a_descricao_livre_do_bem_nunca_e_lida_nem_gravada_no_bruto(bruto, raw_dir):
     texto = json.dumps(bruto, ensure_ascii=False)
     gravado = (raw_dir / "tse" / "tse_bens_2022_XX.json").read_text(encoding="utf-8")
-    for pedaco in ("Rua das Flores", "ZZZ0A00", "00000-0", "FULANA", "BELTRANO", "DS_BEM_CANDIDATO"):
+    for pedaco in ("Rua das Flores", "ZZZ0A00", "00000-0", "FULANA", "BELTRANO", "Grande", "esposa",
+                   "DS_BEM_CANDIDATO"):
         assert pedaco not in texto and pedaco not in gravado
 
 
 def test_ponto_e_virgula_entre_aspas_na_descricao_nao_desloca_as_colunas(bruto):
     primeira = bruto["bens"][0]
-    assert primeira["VR_BEM_CANDIDATO"] == "350000,50"
+    assert primeira["VR_BEM_CANDIDATO"] == 350000.5  # já normalizado, não a string crua
     assert primeira["DS_TIPO_BEM_CANDIDATO"] == "Casa"
 
 
@@ -110,7 +118,7 @@ def test_reusar_raw_ignora_bruto_de_outro_ano_e_baixa_de_novo(raw_dir):
     caminho = raw_dir / "tse" / "tse_bens_2022_XX.json"
     caminho.write_text(json.dumps({"ano": 2018, "uf": "XX", "bens": []}), encoding="utf-8")
     de_novo = TseSource(client=_servidor(_zip_bens())).fetch_bens("XX", reusar_raw=True)
-    assert len(de_novo["bens"]) == 8
+    assert len(de_novo["bens"]) == 7
 
 
 @pytest.mark.parametrize("uf", ["XXX", "1", "", "../XX"])
@@ -181,9 +189,11 @@ def test_bem_sem_ordem_usa_chave_sem_ordem_e_ordem_none(fatos):
     assert f.atributos["ordem"] is None and f.id_oficial == f"{SQ_SEM_ORDEM}:sem-ordem"
 
 
-def test_linha_sem_sq_candidato_e_descartada(fatos):
+def test_linha_sem_sq_candidato_e_descartada_no_normalize(fatos):
     assert all(f.atributos["sq_candidato"] for f in fatos)
-    assert len(fatos) == 7  # 8 linhas − a sem SQ
+    assert len(fatos) == 7
+    linha = _linha_bruta(SQ="")
+    assert TseSource(client=object()).normalize({"ano": 2022, "bens": [linha]}) == []
 
 
 def test_normalize_nao_filtra_candidato_fora_da_base_quem_filtra_e_o_pipeline(fatos):
@@ -201,3 +211,70 @@ def test_sq_que_fecha_como_cpf_nao_e_alterado_pelo_normalize():
              "VR_BEM_CANDIDATO": "10,00"}
     [f] = TseSource(client=object()).normalize({"ano": 2022, "bens": [linha]})
     assert f.atributos["sq_candidato"] == sq and f.chave == f"2022:{sq}:1"
+
+
+# ---------- linhas malformadas e categoria plausível (o que vai ao banco e à API) ----------
+
+COLUNAS = ["DT_GERACAO", "HH_GERACAO", "ANO_ELEICAO", "CD_TIPO_ELEICAO", "NM_TIPO_ELEICAO", "CD_ELEICAO",
+           "DS_ELEICAO", "DT_ELEICAO", "SG_UF", "SG_UE", "NM_UE", "SQ_CANDIDATO",
+           "NR_ORDEM_BEM_CANDIDATO", "CD_TIPO_BEM_CANDIDATO", "DS_TIPO_BEM_CANDIDATO",
+           "DS_BEM_CANDIDATO", "VR_BEM_CANDIDATO", "DT_ULT_ATUAL_BEM_CANDIDATO",
+           "HH_ULT_ATUAL_BEM_CANDIDATO"]
+
+
+def _csv(linhas: list[list[str]], colunas: list[str] = COLUNAS) -> bytes:
+    def q(campos):
+        return ";".join(f'"{c}"' for c in campos)
+    return ("\r\n".join([q(colunas), *(q(x) for x in linhas)]) + "\r\n").encode("latin-1")
+
+
+def _linha(tipo="Casa", cd="12", sq=SQ, ordem="1", valor="10,00", desc="descrição") -> list[str]:
+    return ["01/01/2023", "10:00:00", "2022", "2", "Ordinária", "544", "Gerais", "02/10/2022", "XX",
+            "XX", "ESTADO", sq, ordem, cd, tipo, desc, valor, "15/08/2022", "12:00:00"]
+
+
+def test_linha_malformada_nao_deixa_trecho_da_descricao_cair_em_nenhum_campo(raw_dir):
+    # aspas internas sem escape + ';' na descrição: o leitor vê colunas a mais; a linha é descartada
+    parte = TseSource(client=_servidor(_zip_bens())).fetch_bens("XX")
+    assert parte["linhas_descartadas"] >= 1
+    todos = json.dumps(parte, ensure_ascii=False)
+    assert "Grande" not in todos and "esposa" not in todos
+
+
+def test_com_colunas_em_outra_ordem_o_texto_da_descricao_tambem_nao_vira_categoria(raw_dir):
+    # descrição antes da categoria no cabeçalho + linha malformada: nada da descrição entra
+    ordem = [c for c in COLUNAS if c != "DS_BEM_CANDIDATO"]
+    ordem.insert(ordem.index("DS_TIPO_BEM_CANDIDATO"), "DS_BEM_CANDIDATO")
+    linha_ruim = ('"01/01/2023";"10:00:00";"2022";"2";"O";"544";"G";"02/10/2022";"XX";"XX";"E";'
+                  f'"{SQ}";"1";"12";"Casa "Grande"; nº 10, esposa BELTRANO";"Casa";"9,00";"a";"b"')
+    cab = ";".join(f'"{c}"' for c in ordem)
+    csv_bytes = (cab + "\r\n" + linha_ruim + "\r\n").encode("latin-1")
+    parte = TseSource(client=_servidor(_zip_bens(csv_bytes))).fetch_bens("XX")
+    assert parte["bens"] == [] and parte["linhas_descartadas"] == 1
+
+
+def test_valor_vai_ao_bruto_ja_normalizado_numero_ou_none(raw_dir):
+    csv_bytes = _csv([_linha(valor="1.234,56"), _linha(ordem="2", valor=""), _linha(ordem="3", valor="abc"),
+                      _linha(ordem="4", valor="-5,00")])
+    parte = TseSource(client=_servidor(_zip_bens(csv_bytes))).fetch_bens("XX")
+    assert [r["VR_BEM_CANDIDATO"] for r in parte["bens"]] == [1234.56, None, None, None]
+
+
+@pytest.mark.parametrize("linha", [
+    _linha(cd="abc"),                      # código de categoria não numérico
+    _linha(cd=""),                         # sem código
+    _linha(tipo="x" * 200),                # texto longo demais para ser categoria do TSE
+    _linha(tipo=""),                       # sem categoria
+    _linha(sq="não-é-número"),             # SQ_CANDIDATO não numérico
+], ids=["cd-texto", "cd-vazio", "tipo-longo", "tipo-vazio", "sq-texto"])
+def test_linha_com_categoria_ou_sq_implausiveis_e_descartada_e_contada(raw_dir, linha):
+    parte = TseSource(client=_servidor(_zip_bens(_csv([linha, _linha(ordem="2")])))).fetch_bens("XX")
+    assert [r["NR_ORDEM_BEM_CANDIDATO"] for r in parte["bens"]] == [2]
+    assert parte["linhas_descartadas"] == 1
+
+
+def test_normalize_tambem_recusa_categoria_implausivel_sem_perder_o_valor():
+    [f] = TseSource(client=object()).normalize(
+        {"ano": 2022, "bens": [_linha_bruta(DS_TIPO_BEM_CANDIDATO="y" * 300)]})
+    assert f.atributos["tipo_bem"] is None and f.atributos["tipo_bem_codigo"] == 12
+    assert f.atributos["valor"] == 10.0

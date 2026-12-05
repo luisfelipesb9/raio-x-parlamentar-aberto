@@ -1,22 +1,21 @@
 "use client";
 
 import type { BensDeclaradosResposta } from "@/types/contracts";
-import { rotuloCertezaBem, rotuloTipoBem, valorDoBem } from "@/lib/bens";
+import { TEXTO_SEM_BENS, rotuloCertezaBem, rotuloTipoBem, situacaoBens, valorDoBem } from "@/lib/bens";
 import { useApi } from "@/lib/useApi";
-import { Carregando, ErroApi } from "./Estados";
 
 /**
  * Bens que o deputado declarou ao se candidatar: CONTEXTO, nunca alerta. Só categoria e valor, como
  * vieram do TSE; sem total, sem comparação entre anos e sem cor de risco (ADR-013).
  */
 export function BensDeclarados({ deputadoId }: { deputadoId: string }) {
-  const { estado, recarregar } = useApi<BensDeclaradosResposta>(`/deputados/${encodeURIComponent(deputadoId)}/bens`);
+  const { estado } = useApi<BensDeclaradosResposta>(`/deputados/${encodeURIComponent(deputadoId)}/bens`);
+  // Contexto opcional: enquanto carrega, se falhar ou se a base não tem bens ingeridos, o bloco não aparece.
+  if (estado.status !== "ok" || situacaoBens(estado.data) === "oculto") return null;
   return (
     <>
       <h3 className="bloco-titulo">Bens declarados à Justiça Eleitoral</h3>
-      {estado.status === "carregando" && <Carregando texto="Carregando os bens declarados…" />}
-      {estado.status === "erro" && <ErroApi erro={estado.erro} onTentarDeNovo={recarregar} />}
-      {estado.status === "ok" && <Declaracoes dados={estado.data} />}
+      <Declaracoes dados={estado.data} />
     </>
   );
 }
@@ -25,7 +24,7 @@ function Declaracoes({ dados }: { dados: BensDeclaradosResposta }) {
   return (
     <>
       <p>{dados.aviso}</p>
-      {dados.declaracoes.length === 0 && <p>A base não tem bens declarados ligados a este deputado.</p>}
+      {situacaoBens(dados) === "sem_bens" && <p>{TEXTO_SEM_BENS}</p>}
       {dados.declaracoes.map((d) => (
         <section key={d.ano} aria-label={`Declaração de ${d.ano}`}>
           <h4>Declaração de {d.ano}</h4>

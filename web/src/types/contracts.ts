@@ -50,6 +50,7 @@ export type Nivel = "alta" | "media" | "indicio" | "inconclusivo";
 
 export interface BensDeclaradosResposta {
   deputado_id: string;
+  fonte_na_base: boolean;
   declaracoes: DeclaracaoBens[];
   aviso: string;
 }

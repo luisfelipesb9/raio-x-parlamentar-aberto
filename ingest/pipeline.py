@@ -39,7 +39,7 @@ from ingest.resolve import (
     resolver_peps,
 )
 from ingest.resolve.comum import cnpj_valido, deputados_unicos
-from repo.store import Store
+from repo.store import ANO_BENS, CF_MIN_BENS, Store
 from sources import REGISTRY
 from sources.camara.escopo import avaliar_reuso, escopo_da_coleta
 from sources.camara.source import FONTES_VOTOS
@@ -47,9 +47,6 @@ from sources.rfb.receita_mensal import ProvedorReceitaMensal, diretorio_padrao
 from sources.rfb.resultado import ResultadoCnpj
 from sources.tse.source import FONTE_BENS
 
-# Patrimônio é dado sensível: o bem só é ligado ao deputado quando a candidatura foi resolvida com
-# certeza ≥ 0,8 (CPF ou nome único); o desempate só por partido (0,7) não basta (ADR-013).
-CF_MIN_BENS = 0.8
 FONTES_QUE_FILTRAM = ("ceap", "cgu", "tse", "opensanctions")  # só gravam o que é de deputado conhecido
 FONTES_RFB = ("brasilapi", "receita")
 ORDEM = ("camara", "ceap", "cgu", "tse", "opensanctions", "rfb")  # ordem de execução fixa
@@ -477,6 +474,9 @@ class Pipeline:
         src = self.registry["tse"]()
         if self.opcoes.incluir_bens_tse and not callable(getattr(src, "fetch_bens", None)):
             raise ValueError("--bens-tse: a fonte tse não tem fetch_bens")
+        if self.opcoes.incluir_bens_tse and self.opcoes.ano_eleicao != ANO_BENS:
+            raise ValueError(f"--bens-tse: só a eleição de {ANO_BENS} é coletada (ADR-013); mostrar "
+                             "outras exige decidir como exibir mais de uma declaração")
         total = {"total": 0, "ligados": 0, "ambiguos": 0, "sem_match": 0}
         contagem = {"gravadas": 0, "doacoes": 0, "votos": 0, "bens": 0}
         for uf_escopo in self._ufs_do_escopo():
@@ -520,6 +520,21 @@ class Pipeline:
         contagem["votos"] += len(vot)
         if o.incluir_bens_tse:
             contagem["bens"] += self._gravar_bens(src, uf or raw.get("uf"), ficam, todos_sq)
+        else:  # sem a flag, mesmo assim some o bem de quem deixou de ter identidade firme
+            self._apagar_bens_sem_dono(ficam, todos_sq)
+
+    @staticmethod
+    def _donos_dos_bens(candidaturas: list[Fact]) -> dict[str, Fact]:
+        """Candidaturas com identidade firme: ligadas a deputado com `deputado_cf` PRESENTE e ≥
+        `CF_MIN_BENS`. Patrimônio é dado sensível: cf ausente bloqueia, nunca vira 1,0."""
+        return {f.chave: f for f in candidaturas if f.atributos.get("deputado_id")
+                and (cf := f.atributos.get("deputado_cf")) is not None and cf >= CF_MIN_BENS}
+
+    def _apagar_bens_sem_dono(self, candidaturas: list[Fact], todos_sq: list[str]) -> None:
+        dono = self._donos_dos_bens(candidaturas)
+        self.store.delete_facts("bem_declarado", fonte=FONTE_BENS, onde={
+            "sq_candidato": [sq for sq in todos_sq if sq not in dono],
+            "ano": [self.opcoes.ano_eleicao]})
 
     def _gravar_bens(self, src: Any, uf: str | None, candidaturas: list[Fact],
                      todos_sq: list[str]) -> int:
@@ -529,15 +544,17 @@ class Pipeline:
         if not uf:
             self.log("    bens: UF desconhecida, nada a buscar")
             return 0
-        dono = {f.chave: f for f in candidaturas if f.atributos.get("deputado_id")
-                and (f.atributos.get("deputado_cf") or 1.0) >= CF_MIN_BENS}
+        dono = self._donos_dos_bens(candidaturas)
         o = self.opcoes
         bruto = src.fetch_bens(uf, ano=o.ano_eleicao, reusar_raw=o.reusar_raw)
+        if bruto.get("linhas_descartadas"):  # só a contagem: o conteúdo da linha nunca é registrado
+            self.log(f"    bens: {bruto['linhas_descartadas']} linha(s) descartada(s) "
+                     "(malformadas ou sem cara de bem)")
         bens = []
         for f in src.normalize({"ano": o.ano_eleicao, "bens": bruto.get("bens", [])}):
             if (c := dono.get(f.atributos["sq_candidato"])) is not None:
                 extra = {"deputado_id": c.atributos["deputado_id"],
-                         "deputado_cf": c.atributos.get("deputado_cf") or 1.0}
+                         "deputado_cf": c.atributos["deputado_cf"]}
                 bens.append(f.model_copy(update={"atributos": {**f.atributos, **extra}}))
         self.store.delete_facts("bem_declarado", fonte=FONTE_BENS,
                                 onde={"sq_candidato": todos_sq, "ano": [o.ano_eleicao]})
