@@ -26,10 +26,12 @@ from api.schemas import (
     ComparacaoResposta,
     DeclaracaoBens,
     Diagnostico,
+    FrenteDoDeputado,
     GrafoResposta,
     MetricasDeputadoResposta,
     OcultoResumo,
     PaginaDeputados,
+    PaginaFrentes,
     PassoProva,
     PerfilDeputado,
     PerguntarResposta,
@@ -56,6 +58,10 @@ ID_DEPUTADO_NUMERICO = r"^[0-9]{1,12}$"  # /metricas devolve o id como inteiro
 ID_FINDING =r"^[A-Za-z0-9_.:\-]{1,128}$"
 ID_NO = r"^(deputado|partido|empresa|municipio|proposicao|pessoa):[\w .'\-:]{1,120}$"
 OBJETIVO = r"^[a-z0-9_]{1,64}$"
+
+NOTA_FRENTES = ("Frente parlamentar é uma associação de deputados em torno de um tema. Constar numa frente é "
+                "um registro público de adesão (assinatura do pedido de criação ou coordenação); não mede o que o "
+                "deputado fez nem como vota. Fonte: Câmara dos Deputados, Dados Abertos.")
 
 NAO_ENCONTRADO = {404: {"model": Problem, "description": "Recurso não encontrado"}}
 
@@ -219,6 +225,25 @@ def create_app(db_path: str | Path | None = None, *, store: Store | None = None,
         if deputado_id not in snap.deputados:
             raise HTTPException(404, f"Deputado {deputado_id} não encontrado.")
         return _bens(deputado_id, *state.bens_do_deputado(deputado_id))
+
+    @app.get("/deputados/{deputado_id}/frentes", response_model=PaginaFrentes,
+             responses=NAO_ENCONTRADO)
+    def frentes(deputado_id: str = PathParam(pattern=ID_DEPUTADO),
+                page: int = Query(1, ge=1, le=100_000),
+                page_size: int = Query(50, ge=1, le=PAGE_SIZE_MAX)) -> PaginaFrentes:
+        """Frentes parlamentares de que o deputado participa, em ordem de título (contexto, sem achado)."""
+        if deputado_id not in state.snapshot().deputados:
+            raise HTTPException(404, f"Deputado {deputado_id} não encontrado.")
+        # mesma ordem da lista de deputados: sem acento nem caixa (o SQL ordena em binário)
+        todas = sorted(state.frentes(deputado_id),
+                       key=lambda f: (normaliza_nome(f.atributos.get("titulo")), f.chave))
+        ini = (page - 1) * page_size
+        itens = [FrenteDoDeputado(
+            frente_id=f.atributos.get("frente_id") or f.id_oficial, titulo=f.atributos.get("titulo") or "",
+            papel=f.atributos.get("papel"), legislatura=f.atributos.get("legislatura"), url=f.url)
+            for f in todas[ini:ini + page_size]]
+        return PaginaFrentes(deputado_id=deputado_id, items=itens, total=len(todas), page=page,
+                             page_size=page_size, nota=NOTA_FRENTES)
 
     @app.get("/deputados/{deputado_id}/metricas", response_model=MetricasDeputadoResposta,
              responses=NAO_ENCONTRADO)

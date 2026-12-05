@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from engine import forward
-from engine.factbase import FactBase
+from engine.factbase import TIPOS_FORA_DO_MOTOR, FactBase
 from engine.rules import load_rules
 from repo.store import Store
 from sources import manifest
@@ -25,7 +25,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = ap.parse_args(argv)
     store = Store(args.db)
     sha = manifest.sha_por_fonte_fato(args.raw or manifest.raw_dir_padrao())
-    res = forward.run(FactBase(store.load_facts()), load_rules(), sha_por_fonte=sha)
+    res = forward.run(FactBase(store.load_facts(excluir_tipos=TIPOS_FORA_DO_MOTOR)), load_rules(), sha_por_fonte=sha)
     store.save_findings(res.findings, res.explanations)
     print(f"{len(res.findings)} findings · guardrails: {res.guardrail_log}")
 

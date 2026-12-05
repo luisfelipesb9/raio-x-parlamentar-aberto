@@ -1,0 +1,5 @@
+﻿"idEvento";"uriEvento";"idOrgao";"uriOrgao";"siglaOrgao"
+"9001";"https://dadosabertos.camara.leg.br/api/v2/eventos/9001";"2001";"https://dadosabertos.camara.leg.br/api/v2/orgaos/2001";"CCJC"
+"9001";"https://dadosabertos.camara.leg.br/api/v2/eventos/9001";"2002";"https://dadosabertos.camara.leg.br/api/v2/orgaos/2002";"CFT"
+"9002";"https://dadosabertos.camara.leg.br/api/v2/eventos/9002";"180";"https://dadosabertos.camara.leg.br/api/v2/orgaos/180";"PLEN"
+"9005";"https://dadosabertos.camara.leg.br/api/v2/eventos/9005";"2003";"https://dadosabertos.camara.leg.br/api/v2/orgaos/2003";"CTRAB"

@@ -1,0 +1,58 @@
+{
+  "description": "Participação do deputado numa frente parlamentar (fato `frente`, ADR-014).",
+  "properties": {
+    "frente_id": {
+      "title": "Frente Id",
+      "type": "string"
+    },
+    "titulo": {
+      "title": "Titulo",
+      "type": "string"
+    },
+    "papel": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Papel"
+    },
+    "legislatura": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Legislatura"
+    },
+    "url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Url"
+    }
+  },
+  "required": [
+    "frente_id",
+    "titulo",
+    "papel",
+    "legislatura",
+    "url"
+  ],
+  "title": "FrenteDoDeputado",
+  "type": "object"
+}

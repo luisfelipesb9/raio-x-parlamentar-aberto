@@ -40,6 +40,25 @@ class PaginaDeputados(BaseModel):
     page_size: int
 
 
+class FrenteDoDeputado(BaseModel):
+    """Participação do deputado numa frente parlamentar (fato `frente`, ADR-014)."""
+
+    frente_id: str
+    titulo: str
+    papel: str | None = None  # membro | coordenador
+    legislatura: int | None = None
+    url: str | None = None  # registro da frente na API de Dados Abertos da Câmara
+
+
+class PaginaFrentes(BaseModel):
+    deputado_id: str
+    items: list[FrenteDoDeputado]
+    total: int
+    page: int
+    page_size: int
+    nota: str  # texto neutro para o leitor: o que a lista é e o que não é
+
+
 class ResumoCategoria(BaseModel):
     categoria: str  # votacao | gastos | integridade | producao | emendas
     n_findings: int

@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "FrenteDoDeputado": {
+      "description": "Participação do deputado numa frente parlamentar (fato `frente`, ADR-014).",
+      "properties": {
+        "frente_id": {
+          "title": "Frente Id",
+          "type": "string"
+        },
+        "titulo": {
+          "title": "Titulo",
+          "type": "string"
+        },
+        "papel": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Papel"
+        },
+        "legislatura": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Legislatura"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "frente_id",
+        "titulo",
+        "papel",
+        "legislatura",
+        "url"
+      ],
+      "title": "FrenteDoDeputado",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "deputado_id": {
+      "title": "Deputado Id",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/FrenteDoDeputado"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    },
+    "page": {
+      "title": "Page",
+      "type": "integer"
+    },
+    "page_size": {
+      "title": "Page Size",
+      "type": "integer"
+    },
+    "nota": {
+      "title": "Nota",
+      "type": "string"
+    }
+  },
+  "required": [
+    "deputado_id",
+    "items",
+    "total",
+    "page",
+    "page_size",
+    "nota"
+  ],
+  "title": "PaginaFrentes",
+  "type": "object"
+}

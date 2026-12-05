@@ -15,7 +15,7 @@ from typing import Any
 
 from contracts import CONTRACT_VERSION, Finding
 from engine import forward
-from engine.factbase import FactBase
+from engine.factbase import TIPOS_FORA_DO_MOTOR, FactBase
 from engine.rules import load_rules
 from graph import project, sal_do_ambiente
 from ingest.varredura import varrer_banco
@@ -26,8 +26,12 @@ from repo.store import Store
 # finding os cita como evidência; o grafo já foi materializado antes do corte, então o nome de empresa
 # ou município do nó vem de `graph_node`, não dos fatos. `bem_declarado` (ADR-013, só categoria e valor,
 # só de deputado) é lido por `/deputados/{id}/bens`.
+# `frente` (ADR-014) fica por inteiro: a ficha lista as frentes do deputado (~40 mil linhas, ~2 MB em medição sintética).
+# `presenca` NÃO está aqui de propósito: nenhuma regra nem a API a usa, e a linha crua convida a um "ranking de faltas"
+# que a presença registrada não sustenta (ver docs/regras/proposta-assiduidade.md). Fica só no banco de trabalho e o
+# `publicacao_meta` continua contando-a. Se uma regra de assiduidade vier, ela publica um agregado, não a linha crua.
 TIPOS_INTEGRAIS = ("deputado", "votacao", "voto", "proposicao", "autoria", "candidatura", "sancao",
-                   "bem_declarado")
+                   "bem_declarado", "frente")
 
 
 class PublicacaoErro(RuntimeError):
@@ -118,7 +122,7 @@ def publicar(origem: Path | str, destino: Path | str, *, sal_id: str | None = No
 
     src = Store(origem, read_only=True)
     try:
-        fatos, findings = src.load_facts(), src.load_findings()
+        fatos, findings = src.load_facts(excluir_tipos=TIPOS_FORA_DO_MOTOR), src.load_findings()
         nos, arestas = project(fatos, findings, sal_id=sal, hoje=hoje)  # sobre os fatos COMPLETOS
         resultado = forward.run(FactBase(fatos), load_rules())
         _conferir_findings(findings, resultado.findings)

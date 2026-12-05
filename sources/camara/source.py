@@ -23,6 +23,12 @@ from sources.base import Source
 from sources.camara.dumps import CONJUNTOS, url_dump, votacoes_do_dump
 from sources.camara.escopo import escopo_da_coleta
 from sources.camara.janelas import fatiar_janela
+from sources.camara.lote import (
+    LEGISLATURA_PADRAO,
+    frentes_do_lote,
+    presencas_do_lote,
+    url_frentes_deputados,
+)
 from sources.camara.parcial import Parcial
 
 BASE = "https://dadosabertos.camara.leg.br/api/v2"
@@ -46,6 +52,13 @@ def _data_iso(texto: Any) -> str | None:
         return date.fromisoformat(str(texto or "")[:10]).isoformat()
     except ValueError:
         return None
+
+
+def _papel_frente(cargo: Any) -> str | None:
+    """"Membro" -> membro; "Coordenador" (e a grafia "Coordernador" dos arquivos antigos) ->
+    coordenador; outro texto fica em minúsculas; vazio vira None."""
+    texto = str(cargo or "").strip().lower()
+    return "coordenador" if texto.startswith("coord") else (texto or None)
 
 
 class CamaraSource(Source):
@@ -286,14 +299,16 @@ class CamaraSource(Source):
                                 max_votacoes)
 
     def _baixar_dump(self, conjunto: str, ano: int, reusar: bool) -> Path:
-        """Baixa `<conjunto>-<ano>.csv` para data/raw/camara/dumps/ (em streaming, via `.part`,
-        com nova tentativa) e o registra no manifesto. Falha não deixa arquivo pela metade."""
-        arquivo = f"dumps/{conjunto}-{ano}.csv"
+        """Baixa `<conjunto>-<ano>.csv` para data/raw/camara/dumps/ (ver `_baixar_arquivo`)."""
+        return self._baixar_arquivo(url_dump(conjunto, ano), f"dumps/{conjunto}-{ano}.csv", reusar)
+
+    def _baixar_arquivo(self, url: str, arquivo: str, reusar: bool) -> Path:
+        """Baixa `url` para data/raw/camara/`arquivo` (em streaming, via `.part`, com nova
+        tentativa em 429/5xx/rede) e o registra no manifesto. Falha não deixa arquivo pela metade."""
         destino = self.raw_path(arquivo)
         if reusar and destino.is_file() and destino.stat().st_size > 0:
             return destino
         parte = destino.with_name(destino.name + ".part")
-        url = url_dump(conjunto, ano)
 
         def baixar() -> httpx.Response:
             with self.client.stream("GET", url, follow_redirects=True) as r:
@@ -314,6 +329,61 @@ class CamaraSource(Source):
         self.registrar_raw(arquivo)
         self._dormir(self.pausa)
         return destino
+
+    # ---------- presença em eventos e frentes (arquivos em lote; ADR-014) ----------
+
+    def fetch_presenca_frentes(self, data_inicio: str, data_fim: str,
+                               legislatura: int = LEGISLATURA_PADRAO,
+                               incluir_presenca: bool = True, incluir_frentes: bool = True,
+                               deputado_ids: Iterable[str | int] | None = None,
+                               reusar_dumps: bool = False) -> dict:
+        """Presença em eventos ENCERRADOS de [data_inicio, data_fim] e participação em frentes
+        parlamentares da `legislatura`, pelos arquivos em lote oficiais (nenhuma chamada à API).
+
+        Presença: 3 CSV por ano da janela (`eventos`, `eventosOrgaos`, `eventosPresencaDeputados`,
+        ~20 MB em 2025). Frentes: 1 CSV só (`frentesDeputados`, ~98 MB, todas as legislaturas),
+        lido em streaming. Tudo vai para data/raw/camara/dumps/ e entra no manifesto; o CSV é o
+        bruto (não se grava um JSON por cima). `deputado_ids`: só esses deputados (None = todos).
+        Devolve {"presencas": [...], "frentes": [...], "descartadas": {"presenca": {...},
+        "frente": {...}}} para `normalize` e para o relatório da coleta. Nova tentativa e pausa
+        como no resto do plugin (429 incluído); `reusar_dumps` reaproveita CSV já baixado."""
+        ini, fim = date.fromisoformat(data_inicio), date.fromisoformat(data_fim)
+        if ini > fim:
+            raise ValueError(f"início ({data_inicio}) depois do fim ({data_fim})")
+        escopo = None if deputado_ids is None else {str(i) for i in deputado_ids}
+        raw: dict[str, Any] = {"descartadas": {}}
+        if incluir_presenca:
+            anos = range(ini.year, fim.year + 1)
+            arquivos = {c: [self._baixar_dump(c, ano, reusar_dumps) for ano in anos]
+                        for c in ("eventos", "eventosOrgaos", "eventosPresencaDeputados")}
+            raw["presencas"], raw["descartadas"]["presenca"] = presencas_do_lote(
+                arquivos["eventos"], arquivos["eventosOrgaos"],
+                arquivos["eventosPresencaDeputados"], data_inicio, data_fim, escopo)
+        if incluir_frentes:
+            arquivo = self._baixar_arquivo(url_frentes_deputados(), "dumps/frentesDeputados.csv",
+                                           reusar_dumps)
+            raw["frentes"], raw["descartadas"]["frente"] = frentes_do_lote(
+                [arquivo], legislatura, escopo)
+        return raw
+
+    @staticmethod
+    def _normalize_presenca(p: dict) -> Fact:
+        evento, dep = str(p["idEvento"]), str(p["idDeputado"])
+        return Fact(tipo="presenca", chave=f"{evento}:{dep}", fonte=FONTE, id_oficial=evento,
+                    url=p.get("uriEvento"),
+                    atributos={"evento_id": evento, "deputado_id": dep,
+                               "data": _data_iso(p.get("dataHoraInicio")),
+                               "tipo_evento": p.get("tipoEvento"),
+                               "orgaos": list(p.get("orgaos") or [])})
+
+    @staticmethod
+    def _normalize_frente(f: dict) -> Fact:
+        frente, dep = str(f["id"]), str(f["deputado_id"])
+        return Fact(tipo="frente", chave=f"{frente}:{dep}", fonte=FONTE, id_oficial=frente,
+                    url=f.get("uri"),
+                    atributos={"frente_id": frente, "titulo": f.get("titulo"), "deputado_id": dep,
+                               "papel": _papel_frente(f.get("cargo")),
+                               "legislatura": f.get("legislatura")})
 
     # ---------- proposições (proposicao + autoria) ----------
 
@@ -487,4 +557,6 @@ class CamaraSource(Source):
                                              "voto": vt.get("tipoVoto")}))
         for p in raw.get("proposicoes", []):
             facts += self._normalize_proposicao(p)
+        facts += [self._normalize_presenca(p) for p in raw.get("presencas", [])]
+        facts += [self._normalize_frente(f) for f in raw.get("frentes", [])]
         return facts

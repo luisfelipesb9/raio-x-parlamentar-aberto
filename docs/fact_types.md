@@ -12,6 +12,8 @@ Mudar este arquivo = ADR.
 | voto | `{votacao}:{dep}` | votacao_id, deputado_id, voto | camara (A) |
 | proposicao | id_proposicao | sigla_tipo, numero, ano, ementa, data | camara (A) |
 | autoria | `{prop}:{dep}:{papel}` | proposicao_id, deputado_id, papel(autor/coautor/relator), [orgao] | camara (A) |
+| presenca | `{evento}:{dep}` | evento_id, deputado_id, data, tipo_evento, [orgaos(lista de siglas)] | camara (A), ADR-014; só evento encerrado |
+| frente | `{frente}:{dep}` | frente_id, titulo, deputado_id, [papel(membro/coordenador), legislatura] | camara (A), ADR-014 |
 | despesa_ceap | id_documento | deputado_id, cnpj (ou cpf), fornecedor, valor(float), categoria, data | ceap (A) |
 | sancao | `{cadastro}:{id}` | cnpj, cadastro(CEIS/CNEP), inicio, [fim], orgao | cgu (B) |
 | emenda | codigo_emenda | deputado_id ou autor_nome, ano, valor_empenhado, valor_pago, municipio_ibge, [tipo(pix/...)] | cgu (B) |
@@ -33,6 +35,11 @@ Mudar este arquivo = ADR.
 - `autoria` coautor só com `proponente==1` (apoiadores de PEC não contam).
 - Atributo `deputado_cf` (float 0–1) acompanha todo `deputado_id` preenchido pela resolução (candidatura, emenda); ausente = 1.0 (id vindo da própria Câmara). Predicados devem propagá-lo em `premissas_cf`.
 - Pseudonimização (`--pseudonimizar`, ADR-006): CPF íntegro de terceiro → `hmac:<32hex>` + `*_visivel` (dígitos 4–9: `doador_cpf_visivel` na doação, `cpf_visivel` no sócio). CPF mascarado permanece mascarado (nunca vira hmac). CPF de deputado/candidato fica íntegro.
+
+## Nota (ADR-014): presença e frentes
+- `presenca` = o deputado marcou presença num evento ENCERRADO (arquivos em lote `eventos`, `eventosOrgaos`, `eventosPresencaDeputados`). Evento cancelado ou por acontecer não gera fato: para evento futuro o arquivo lista os *esperados*. `data` é a do início do evento; `tipo_evento` é o `descricaoTipo` ("Sessão Deliberativa", "Audiência Pública", ...). Presença registrada não é o mesmo que trabalho nem prova de falta (`docs/regras/proposta-assiduidade.md`).
+- `frente` = adesão registrada do deputado a uma frente parlamentar da legislatura (arquivo `frentesDeputados`; hoje só a 57). `papel` vem do cargo na frente, normalizado. Contexto neutro: não mede atuação.
+- Os dois usam o id do deputado da Câmara (sem CPF, sem `deputado_cf`). `CONTRACT_VERSION` não mudou (ADR-014). `presenca` não vai ao banco público (só `frente`).
 
 ## Nota (Onda 4): CNPJ alfanumérico
 - A Receita Federal emite, desde julho/2026, CNPJ de 14 posições com letras (12 primeiras em `A–Z`/`0–9`, 2 últimas de DV numérico; formatos numérico e alfanumérico coexistem). Fonte: [Perguntas e Respostas do CNPJ alfanumérico](https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/cnpj/cnpj-alfanumerico.pdf), pergunta 14.
