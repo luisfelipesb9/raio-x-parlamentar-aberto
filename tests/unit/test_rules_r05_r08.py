@@ -422,3 +422,82 @@ def test_r06_hashes_iguais_com_visiveis_confirmam():
 def test_r06b_hash_sem_visivel_contra_mascarado_e_indeterminado():
     res = run(circuito(socio_cpf="***456789**", doador_cpf="hmac:aaa111"))
     assert achados(res, "R06") == {} and achados(res, "R06b")["1"].cf == 0.34
+
+
+# ------------------------------------------------------------------ R07: emendas por habitante (#22)
+COD = ("3100104", "3100203")  # municípios das emendas (código IBGE de 7 dígitos)
+RESTO = ("3100302", "3100401", "3100500")
+
+
+def populacao(ibge, habitantes, ano=2026):
+    return F("populacao_municipio", f"{ano}:{ibge}", municipio_ibge=ibge, nome=f"Cidade {ibge}",
+             uf="MG", ano=ano, populacao=habitantes)
+
+
+def r07(extra=(), **kw):
+    fs = eleicao(300, 10, destino=COD, resto=RESTO, **kw) + list(extra)
+    return achados(run(fs), "R07")["1"]
+
+
+def test_r07_per_capita_divide_o_valor_das_emendas_pela_populacao_das_cidades():
+    f = r07([populacao(COD[0], 1000), populacao(COD[1], 25500)])
+    # R$ 200.000 de emendas / 26.500 habitantes = R$ 7,547 por habitante
+    assert f.valores["emendas_por_habitante"] == 7.55
+    assert f.valores["populacao_destino"] == 26500
+    assert f.valores["n_municipios_populacao"] == 2
+    assert f.valores["ano_populacao"] == 2026
+
+
+def test_r07_per_capita_cita_a_populacao_como_evidencia_com_a_fonte():
+    f = r07([populacao(COD[0], 1000), populacao(COD[1], 25500)])
+    pops = [e for e in f.evidencias if e.tipo == "populacao_municipio"]
+    assert sorted(e.id_oficial for e in pops) == [f"2026:{c}" for c in COD]
+    assert all(e.url for e in pops)
+
+
+def test_r07_sem_populacao_nao_inventa_per_capita_e_o_resto_nao_muda():
+    sem, com = r07(), r07([populacao(COD[0], 1000), populacao(COD[1], 25500)])
+    for chave in ("emendas_por_habitante", "populacao_destino", "n_municipios_populacao",
+                  "ano_populacao"):
+        assert chave not in sem.valores
+    assert not [e for e in sem.evidencias if e.tipo == "populacao_municipio"]
+    # a métrica é só informação: nem o CF, nem a conclusão, nem os outros valores mudam
+    assert (sem.cf, sem.conclusao) == (com.cf, com.conclusao)
+    assert {k: v for k, v in com.valores.items() if k in sem.valores} == sem.valores
+
+
+def test_r07_per_capita_so_com_as_cidades_que_tem_populacao():
+    f = r07([populacao(COD[0], 1000)])  # a outra cidade está sem população
+    assert f.valores["emendas_por_habitante"] == 100.0  # R$ 100.000 / 1.000, não / 26.500
+    assert f.valores["populacao_destino"] == 1000 and f.valores["n_municipios_populacao"] == 1
+
+
+def test_r07_populacao_de_cidade_que_nao_recebeu_emenda_e_ignorada():
+    assert "emendas_por_habitante" not in r07([populacao(RESTO[0], 5000)]).valores
+
+
+def test_r07_codigo_de_6_digitos_na_emenda_casa_com_o_de_7():
+    fs = eleicao(300, 10, destino=("310010", "310020"), resto=RESTO)
+    fs += [populacao("3100104", 1000), populacao("3100203", 25500)]
+    f = achados(run(fs), "R07")["1"]
+    assert f.valores["emendas_por_habitante"] == 7.55
+
+
+def test_r07_usa_a_populacao_mais_recente_de_cada_cidade():
+    f = r07([populacao(COD[0], 900, ano=2025), populacao(COD[0], 1000, ano=2026),
+             populacao(COD[1], 25500, ano=2026)])
+    assert f.valores["populacao_destino"] == 26500 and f.valores["ano_populacao"] == 2026
+
+
+def test_r07_ano_da_populacao_e_o_mais_antigo_quando_as_cidades_tem_anos_diferentes():
+    f = r07([populacao(COD[0], 1000, ano=2025), populacao(COD[1], 25500, ano=2026)])
+    assert f.valores["ano_populacao"] == 2025  # nunca afirma um ano mais novo do que o dado usado
+
+
+def test_r07_emenda_sem_municipio_nao_entra_no_per_capita():
+    fs = eleicao(300, 10, destino=COD, resto=RESTO)
+    fs.append(F("emenda", "SEM", deputado_id="1", ano=2023, valor_empenhado=900000.0,
+                valor_pago=0.0, municipio_ibge=None, tipo="individual"))
+    fs += [populacao(COD[0], 1000), populacao(COD[1], 25500)]
+    f = achados(run(fs), "R07")["1"]
+    assert f.valores["emendas_por_habitante"] == 7.55
