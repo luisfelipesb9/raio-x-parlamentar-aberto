@@ -11,6 +11,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
   inferência e contagens do banco completo e grava só os fatos que a API lê, sem chave primária, para caber na Vercel Hobby com 513 deputados.
 - `make verifica-publico` (e `verifica-publico-nacional`): confere, no banco público enxuto, as tabelas, o hash da origem, os findings, a inferência, os fatos
   e as contagens de `publicacao_meta` contra a origem pseudonimizada e a ausência de CPF íntegro; sai com 1 em divergência (pendência da ADR-011). O conteúdo do grafo e dos vínculos não é conferido.
+- Presença em eventos e frentes parlamentares da Câmara ([ADR-014](docs/adr/ADR-014-presenca-e-frentes-da-camara.md), issue #24): fatos `presenca` (só evento encerrado) e `frente`, lidos dos arquivos em lote
+  (`--incluir-presenca`, `--incluir-frentes`, opt-in), `GET /deputados/{id}/frentes` e `frente` no banco público (`presenca` crua não vai). A regra de assiduidade é só uma
+  [proposta](docs/regras/proposta-assiduidade.md), sem regra nem achado.
 ### Alterado
 - A API, quando o banco foi gerado por `make publicar`, deixa de carregar todos os fatos na partida: lê o grafo materializado e consulta
   o DuckDB por deputado. Com o banco de trabalho completo (`make dev`) continua no caminho antigo. As respostas não mudam.
