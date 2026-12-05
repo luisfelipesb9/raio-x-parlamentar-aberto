@@ -1,0 +1,45 @@
+{
+  "description": "Um bem da declaração do candidato: só a categoria do TSE e o valor declarado. A descrição\nlivre (endereço, placa, conta, nomes) nunca é guardada nem exposta (ADR-013).",
+  "properties": {
+    "ordem": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Ordem"
+    },
+    "tipo": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tipo"
+    },
+    "valor": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Valor"
+    }
+  },
+  "required": [
+    "ordem",
+    "tipo",
+    "valor"
+  ],
+  "title": "BemDeclarado",
+  "type": "object"
+}

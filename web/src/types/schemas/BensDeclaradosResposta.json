@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "BemDeclarado": {
+      "description": "Um bem da declaração do candidato: só a categoria do TSE e o valor declarado. A descrição\nlivre (endereço, placa, conta, nomes) nunca é guardada nem exposta (ADR-013).",
+      "properties": {
+        "ordem": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ordem"
+        },
+        "tipo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Tipo"
+        },
+        "valor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Valor"
+        }
+      },
+      "required": [
+        "ordem",
+        "tipo",
+        "valor"
+      ],
+      "title": "BemDeclarado",
+      "type": "object"
+    },
+    "DeclaracaoBens": {
+      "description": "Bens que o deputado declarou ao se candidatar em um ano. Contexto, não achado: não há regra,\nsoma, comparação entre anos nem finding sobre patrimônio.",
+      "properties": {
+        "ano": {
+          "title": "Ano",
+          "type": "integer"
+        },
+        "sq_candidato": {
+          "title": "Sq Candidato",
+          "type": "string"
+        },
+        "itens": {
+          "items": {
+            "$ref": "#/$defs/BemDeclarado"
+          },
+          "title": "Itens",
+          "type": "array"
+        },
+        "cf": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Cf",
+          "type": "number"
+        },
+        "nivel": {
+          "$ref": "#/$defs/Nivel"
+        },
+        "url_fonte": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url Fonte"
+        },
+        "url_consulta": {
+          "title": "Url Consulta",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ano",
+        "sq_candidato",
+        "itens",
+        "cf",
+        "nivel",
+        "url_fonte",
+        "url_consulta"
+      ],
+      "title": "DeclaracaoBens",
+      "type": "object"
+    },
+    "Nivel": {
+      "enum": [
+        "alta",
+        "media",
+        "indicio",
+        "inconclusivo"
+      ],
+      "title": "Nivel",
+      "type": "string"
+    }
+  },
+  "properties": {
+    "deputado_id": {
+      "title": "Deputado Id",
+      "type": "string"
+    },
+    "fonte_na_base": {
+      "title": "Fonte Na Base",
+      "type": "boolean"
+    },
+    "declaracoes": {
+      "items": {
+        "$ref": "#/$defs/DeclaracaoBens"
+      },
+      "title": "Declaracoes",
+      "type": "array"
+    },
+    "aviso": {
+      "title": "Aviso",
+      "type": "string"
+    }
+  },
+  "required": [
+    "deputado_id",
+    "fonte_na_base",
+    "declaracoes",
+    "aviso"
+  ],
+  "title": "BensDeclaradosResposta",
+  "type": "object"
+}

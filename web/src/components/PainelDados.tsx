@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { CoberturaResposta, JanelaVotos, MetricasDeputadoResposta } from "@/types/contracts";
 import { useApi } from "@/lib/useApi";
 import { formataData, linhasMetricas, nomeRegra, periodoColeta, rotuloFonte } from "@/lib/verificacao";
+import { BensDeclarados } from "./BensDeclarados";
 import { Carregando, ErroApi } from "./Estados";
 import { Termo } from "./Termo";
 
@@ -35,6 +36,8 @@ export function PainelDados({ deputadoId }: { deputadoId: string }) {
       {metricas.estado.status === "erro" && <ErroApi erro={metricas.estado.erro} onTentarDeNovo={metricas.recarregar} />}
       {metricas.estado.status === "ok" && <BlocoVotos m={metricas.estado.data} />}
       {metricas.estado.status === "ok" && <BlocoMetricas m={metricas.estado.data} />}
+
+      <BensDeclarados deputadoId={deputadoId} />
 
       <h3 className="bloco-titulo">De onde vêm os dados</h3>
       {cobertura.estado.status === "carregando" && <Carregando texto="Carregando as fontes…" />}
