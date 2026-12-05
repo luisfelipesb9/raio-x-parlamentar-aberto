@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+import httpx
+
 from contracts import Fact
 from contracts.cnpj import normalizar_cnpj
 from ingest.pseudonimizar import pseudonimizar_fatos, salt_do_ambiente
@@ -595,11 +597,23 @@ class Pipeline:
     def _passo_ibge(self) -> None:
         """População estimada por município (denominador do "emendas por habitante" da R07). Não
         depende de deputado: com `--uf` grava só os municípios da UF; sem ela, todos. Regrava o
-        mesmo ano sem duplicar (outro ano continua no banco)."""
+        mesmo ano sem duplicar (outro ano continua no banco).
+
+        IBGE fora do ar, bloqueando (403), com 5xx esgotado ou com resposta inválida NÃO derruba a
+        rodada (a população é só contexto da R07): o motivo vai ao log e ao relatório
+        (`{"indisponivel": motivo}`) e a população já gravada fica como estava. Erro de
+        programação (qualquer outra exceção) continua subindo."""
         o = self.opcoes
         src = self.registry["ibge"]()
-        fatos = [f for f in src.normalize(chamar_fetch(src, ano=o.ano_populacao,
-                                                       reusar_raw=o.reusar_raw))
+        try:
+            raw = chamar_fetch(src, ano=o.ano_populacao, reusar_raw=o.reusar_raw)
+        except (httpx.HTTPError, ValueError) as e:
+            motivo = f"{type(e).__name__}: {e}"
+            self.log(f"    ATENÇÃO: IBGE indisponível, população não atualizada e a anterior mantida "
+                     f"({motivo})")
+            self.relatorio["ibge"] = {"indisponivel": motivo}
+            return
+        fatos = [f for f in src.normalize(raw)
                  if not o.uf or f.atributos.get("uf") == o.uf.upper()]
         if fatos:
             onde: dict[str, Collection] = {"ano": [o.ano_populacao]}

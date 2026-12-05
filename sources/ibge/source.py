@@ -62,7 +62,7 @@ class IbgeSource(Source):
                  min_municipios: int = 5000):
         self.client = client or httpx.Client(timeout=60, headers={"Accept": "application/json"})
         self.max_tentativas, self.espera_base, self._dormir = max_tentativas, espera_base, dormir
-        self.min_municipios = min_municipios  # o Brasil tem 5.570; menos que isso é resposta cortada
+        self.min_municipios = min_municipios  # folga abaixo das 5.571 entradas N6 que a API devolveu em 2026-12-05; menos que isso é resposta cortada
 
     # ---------- fetch ----------
 

@@ -5,7 +5,8 @@ const brlCentavos = new Intl.NumberFormat("pt-BR", { style: "currency", currency
 
 export const formataReais = (v: number): string => brl.format(v);
 /** Valores pequenos (R$ por habitante) precisam dos centavos: R$ 7,55 não pode virar R$ 8. */
-export const formataReaisCentavos = (v: number): string => brlCentavos.format(v);
+export const formataReaisCentavos = (v: number): string =>
+  v > 0 && v < 0.005 ? "menos de R$ 0,01" : brlCentavos.format(v);
 export const formataPercentual = (fracao: number): string => pct.format(fracao);
 
 /**

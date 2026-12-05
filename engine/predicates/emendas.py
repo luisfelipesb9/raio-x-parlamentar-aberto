@@ -5,14 +5,14 @@ emendas dele com a fatia nos demais municípios da UF em que ele teve votação 
 Municípios sem linha em `votos_municipio` ficam fora das duas médias (não se inventa voto zero).
 
 Informação extra, sem efeito no limiar nem no CF (ADR-012): quando há `populacao_municipio` (IBGE) das
-cidades que receberam emendas, o achado traz também o valor das emendas por habitante. Cidade sem
-população fica fora da conta (falta de dado não é zero); sem nenhuma, a métrica não aparece.
+cidades que receberam emendas, o achado traz também o valor das emendas por habitante, com a conta
+exposta (numerador, período, cidades). Cidade sem população fica fora da conta (falta de dado não é
+zero); sem nenhuma, a métrica não aparece.
 """
 from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Callable
 
 from contracts import Evidence, Fact
 from engine.factbase import FactBase
@@ -90,35 +90,31 @@ def _populacao_por_ibge(fb: FactBase) -> dict[str, Fact]:
     return por
 
 
-def _localizador(pop: dict[str, Fact]) -> Callable[[object], str | None]:
-    """Casa o código de município da emenda com o da população: 7 dígitos direto; 6 dígitos (sem o
-    dígito verificador) pelo prefixo, que é único entre os municípios."""
-    por6 = {cod[:6]: cod for cod in pop}
-
-    def localizar(codigo: object) -> str | None:
-        d = re.sub(r"\D", "", str(codigo or ""))
-        if len(d) == 7:
-            return d if d in pop else None
-        return por6.get(d) if len(d) == 6 else None
-    return localizar
-
-
 def _emendas_por_habitante(ems: list, pop: dict[str, Fact]) -> tuple[dict, list[Evidence]]:
-    """R$ de emenda por habitante nas cidades que receberam emenda E têm população. Vazio se
-    nenhuma tem. `ano_populacao` é o do dado mais antigo usado."""
-    localizar = _localizador(pop)
-    valor, usadas = 0.0, {}
+    """R$ de emenda por habitante nas cidades que receberam emenda E têm população (casamento
+    exato pelo código IBGE de 7 dígitos, o único que a CGU grava). É a SOMA de todos os anos das
+    emendas dessas cidades dividida pela população de UM ano: não é valor anual. Os valores
+    expõem a conta inteira (numerador, período e cidades) para ela não ser lida junto de
+    `valor_emendas`, que também soma emendas sem cidade ou sem população. Vazio se nenhuma
+    cidade tem população. `ano_populacao` é o do dado mais antigo usado."""
+    valor, usadas, anos = 0.0, {}, []
     for e in ems:
-        cod = localizar(e.atributos.get("municipio_ibge"))
-        if cod is not None:
-            valor += float(e.atributos.get("valor_empenhado") or 0)
-            usadas[cod] = pop[cod]
+        cod = str(e.atributos.get("municipio_ibge") or "")
+        if cod not in pop:
+            continue
+        valor += float(e.atributos.get("valor_empenhado") or 0)
+        usadas[cod] = pop[cod]
+        if int(e.atributos.get("ano") or 0) > 0:
+            anos.append(int(e.atributos["ano"]))
     if not usadas:
         return {}, []
     habitantes = sum(int(f.atributos["populacao"]) for f in usadas.values())
-    valores = {"emendas_por_habitante": round(valor / habitantes, 2),
+    valores = {"emendas_por_habitante": round(valor / habitantes, 6),  # a tela arredonda
+               "valor_emendas_com_populacao": round(valor, 2),
                "populacao_destino": habitantes, "n_municipios_populacao": len(usadas),
                "ano_populacao": min(int(f.atributos["ano"]) for f in usadas.values())}
+    if anos:
+        valores |= {"ano_emenda_min": min(anos), "ano_emenda_max": max(anos)}
     evidencias = [Evidence(tipo="populacao_municipio", id_oficial=f.id_oficial, url=f.url)
                   for _, f in sorted(usadas.items())[:5]]
     return valores, evidencias

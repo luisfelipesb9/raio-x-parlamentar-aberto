@@ -106,6 +106,36 @@ describe("rotuloMetrica e linhasMetricas", () => {
     expect(rotuloMetrica("emendas_por_habitante")).toMatch(/por habitante/i);
   });
 
+  it("a conta por habitante mostra numerador, período e cidades sem sugerir valor anual (#22)", () => {
+    const linhas = linhasMetricas({
+      valor_emendas_com_populacao: 250000, ano_emenda_min: 2015, ano_emenda_max: 2026,
+      n_municipios_populacao: 8, emendas_por_habitante: 9.43396, populacao_destino: 26500, ano_populacao: 2026,
+    });
+    const por = Object.fromEntries(linhas.map((l) => [l.chave, l.valor]));
+    expect(por["valor_emendas_com_populacao"]).toMatch(/^R\$\s?250\.000$/);
+    expect(por["ano_emenda_min"]).toBe("2015");
+    expect(por["ano_emenda_max"]).toBe("2026");
+    expect(por["emendas_por_habitante"]).toMatch(/^R\$\s?9,43$/);
+    expect(rotuloMetrica("valor_emendas_com_populacao")).toMatch(/cidade identificada/i);
+    expect(rotuloMetrica("valor_emendas_com_populacao")).toMatch(/popula/i);
+    expect(rotuloMetrica("ano_emenda_min")).toMatch(/primeiro ano/i);
+    expect(rotuloMetrica("ano_emenda_max")).toMatch(/último ano/i);
+    // a soma é de todos os anos, não anual
+    expect(rotuloMetrica("emendas_por_habitante")).toMatch(/soma de todos os anos/i);
+    expect(rotuloMetrica("emendas_por_habitante")).toMatch(/não é valor por ano/i);
+    // inclui cidades sem voto registrado: não é a mesma contagem de "Cidades que receberam emendas"
+    expect(rotuloMetrica("n_municipios_populacao")).toMatch(/mesmo as sem voto registrado/i);
+    expect(rotuloMetrica("n_municipios_populacao")).not.toBe(rotuloMetrica("n_municipios_destino"));
+  });
+
+  it("valor por habitante abaixo de um centavo vira 'menos de R$ 0,01', não R$ 0,00 (#22)", () => {
+    const por = (v: number) => linhasMetricas({ emendas_por_habitante: v })[0]?.valor;
+    expect(por(0.002)).toBe("menos de R$ 0,01");
+    expect(por(0.0049)).toBe("menos de R$ 0,01");
+    expect(por(0.005)).toMatch(/^R\$\s?0,01$/);
+    expect(por(7.54717)).toMatch(/^R\$\s?7,55$/);
+  });
+
   it("a fonte do IBGE tem nome de leigo e o tipo, palavra comum (#22)", () => {
     expect(rotuloFonte("ibge_agregados_populacao")).toMatch(/IBGE/);
     expect(listaTipos(["populacao_municipio"])).toBe("população dos municípios");

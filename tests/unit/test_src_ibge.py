@@ -121,7 +121,7 @@ class Servidor:
 
 def _ibge(servidor: Servidor, **kw) -> tuple[IbgeSource, list[float]]:
     sono: list[float] = []
-    kw.setdefault("min_municipios", 1)  # a fixture tem 10 localidades, não 5.570
+    kw.setdefault("min_municipios", 1)  # a fixture tem 10 localidades; a resposta real de 2026-12-05 tinha 5.571
     return IbgeSource(client=servidor.client(), dormir=sono.append, **kw), sono
 
 

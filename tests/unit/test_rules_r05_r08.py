@@ -441,8 +441,8 @@ def r07(extra=(), **kw):
 
 def test_r07_per_capita_divide_o_valor_das_emendas_pela_populacao_das_cidades():
     f = r07([populacao(COD[0], 1000), populacao(COD[1], 25500)])
-    # R$ 200.000 de emendas / 26.500 habitantes = R$ 7,547 por habitante
-    assert f.valores["emendas_por_habitante"] == 7.55
+    # R$ 200.000 de emendas / 26.500 habitantes = R$ 7,54717 por habitante (casas guardadas; a tela arredonda)
+    assert f.valores["emendas_por_habitante"] == 7.54717
     assert f.valores["populacao_destino"] == 26500
     assert f.valores["n_municipios_populacao"] == 2
     assert f.valores["ano_populacao"] == 2026
@@ -476,11 +476,11 @@ def test_r07_populacao_de_cidade_que_nao_recebeu_emenda_e_ignorada():
     assert "emendas_por_habitante" not in r07([populacao(RESTO[0], 5000)]).valores
 
 
-def test_r07_codigo_de_6_digitos_na_emenda_casa_com_o_de_7():
+def test_r07_codigo_de_6_digitos_nao_casa_com_populacao():
+    # a CGU grava o código de 7 dígitos ou None; prefixo não é adivinhado
     fs = eleicao(300, 10, destino=("310010", "310020"), resto=RESTO)
     fs += [populacao("3100104", 1000), populacao("3100203", 25500)]
-    f = achados(run(fs), "R07")["1"]
-    assert f.valores["emendas_por_habitante"] == 7.55
+    assert "emendas_por_habitante" not in achados(run(fs), "R07")["1"].valores
 
 
 def test_r07_usa_a_populacao_mais_recente_de_cada_cidade():
@@ -500,4 +500,43 @@ def test_r07_emenda_sem_municipio_nao_entra_no_per_capita():
                 valor_pago=0.0, municipio_ibge=None, tipo="individual"))
     fs += [populacao(COD[0], 1000), populacao(COD[1], 25500)]
     f = achados(run(fs), "R07")["1"]
-    assert f.valores["emendas_por_habitante"] == 7.55
+    assert f.valores["emendas_por_habitante"] == 7.54717
+
+
+def test_r07_valor_muito_pequeno_nao_vira_zero_no_motor():
+    f = r07([populacao(COD[0], 50_000_000), populacao(COD[1], 50_000_000)])
+    assert f.valores["emendas_por_habitante"] == 0.002  # R$ 200.000 / 100.000.000, nunca 0.0
+
+
+def test_r07_expoe_o_numerador_que_so_conta_emendas_com_cidade_e_populacao():
+    fs = eleicao(300, 10, destino=COD, resto=RESTO)
+    fs.append(F("emenda", "SEM", deputado_id="1", ano=2023, valor_empenhado=900000.0,
+                valor_pago=0.0, municipio_ibge=None, tipo="individual"))
+    fs += [populacao(COD[0], 1000)]  # a outra cidade está sem população
+    f = achados(run(fs), "R07")["1"].valores
+    assert f["valor_emendas"] == 1_100_000.0  # tudo: duas cidades + a emenda sem cidade
+    assert f["valor_emendas_com_populacao"] == 100000.0  # só o que entrou na conta por habitante
+    assert f["emendas_por_habitante"] == 100.0
+
+
+def test_r07_informa_o_periodo_das_emendas_que_entraram_na_conta():
+    fs = eleicao(300, 10, destino=COD, resto=RESTO)
+    fs.append(F("emenda", "ANTIGA", deputado_id="1", ano=2015, valor_empenhado=50000.0,
+                valor_pago=0.0, municipio_ibge=COD[0], tipo="individual"))
+    fs.append(F("emenda", "OUTRA_CIDADE", deputado_id="1", ano=2010, valor_empenhado=1000.0,
+                valor_pago=0.0, municipio_ibge=RESTO[0], tipo="individual"))  # sem população: fora
+    fs += [populacao(COD[0], 1000), populacao(COD[1], 25500)]
+    f = achados(run(fs), "R07")["1"].valores
+    assert (f["ano_emenda_min"], f["ano_emenda_max"]) == (2015, 2023)
+    assert f["valor_emendas_com_populacao"] == 250000.0
+
+
+def test_r07_emenda_sem_ano_nao_entra_no_periodo_e_sem_nenhum_ano_as_chaves_somem():
+    fs = eleicao(300, 10, destino=COD, resto=RESTO)
+    for e in fs:
+        if e.tipo == "emenda":
+            e.atributos["ano"] = None
+    fs += [populacao(COD[0], 1000), populacao(COD[1], 25500)]
+    f = achados(run(fs), "R07")["1"].valores
+    assert "ano_emenda_min" not in f and "ano_emenda_max" not in f
+    assert f["emendas_por_habitante"] == 7.54717

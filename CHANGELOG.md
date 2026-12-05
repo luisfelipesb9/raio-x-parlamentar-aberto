@@ -12,7 +12,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
 - `make verifica-publico` (e `verifica-publico-nacional`): confere, no banco público enxuto, as tabelas, o hash da origem, os findings, a inferência, os fatos
   e as contagens de `publicacao_meta` contra a origem pseudonimizada e a ausência de CPF íntegro; sai com 1 em divergência (pendência da ADR-011). O conteúdo do grafo e dos vínculos não é conferido.
 - Fonte IBGE ([ADR-012](docs/adr/ADR-012-fonte-ibge-populacao-e-emendas-por-habitante.md), issue #22): população estimada por município (API de agregados, tabela 6579, uma requisição),
-  fato `populacao_municipio`, `--fontes ibge` e `--ano-populacao`. A R07 passa a informar as emendas por habitante das cidades de destino quando há população (limiar e CF não mudam).
+  fato `populacao_municipio`, `--fontes ibge` e `--ano-populacao`. A R07 passa a informar as emendas por habitante das cidades de destino quando há população, com a conta exposta (numerador, período das emendas, cidades); limiar e CF não mudam. IBGE indisponível não derruba a rodada.
 ### Alterado
 - A API, quando o banco foi gerado por `make publicar`, deixa de carregar todos os fatos na partida: lê o grafo materializado e consulta
   o DuckDB por deputado. Com o banco de trabalho completo (`make dev`) continua no caminho antigo. As respostas não mudam.
