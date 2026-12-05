@@ -1,4 +1,4 @@
-.PHONY: setup ingest infer test dev lint sample sample-publico publicar ingest-nacional publicar-nacional deploy-check deploy-check-nacional verifica-nacional verifica checa-pii seed-demo demo dev-demo
+.PHONY: setup ingest infer test dev lint sample sample-publico publicar ingest-nacional publicar-nacional deploy-check deploy-check-nacional verifica-nacional verifica verifica-publico verifica-publico-nacional checa-pii seed-demo demo dev-demo
 setup:
 	uv sync
 ingest:
@@ -31,6 +31,11 @@ publicar:
 	mkdir -p $(dir $(DESTINO))
 	rm -f $(DESTINO) $(DESTINO).wal
 	uv run python -m publicar --origem $(ORIGEM) --destino $(DESTINO)
+# Confere o banco enxuto (DESTINO) contra a origem de onde saiu (ORIGEM): tabelas, hash da origem, findings, inferência, fatos, contagens
+# do `publicacao_meta` e ausência de CPF íntegro (o conteúdo do grafo e dos vínculos não é comparado). Roda no público, que não tem as despesas cruas (o `verifica` roda na origem).
+# Sai com 1 em divergência. Rode logo depois do `publicar`, antes do deploy, com a mesma ORIGEM.
+verifica-publico:
+	uv run python -m scripts.verifica_publico --origem $(ORIGEM) --publico $(DESTINO)
 # Onda 4: os deputados em exercício (sem --uf/--amostra e sem teto de votações nem de proposições), na origem
 # pseudonimizada do nacional (ORIGEM_NACIONAL, fora da árvore e separada da ORIGEM da amostra; exige RAIO_X_ID_SALT). TSE uma UF por vez, CEAP de vários anos, votos pelo dump
 # anual. É uma coleta longa e pesada em rede: rode com calma (nada é medido nem prometido aqui). Retoma de onde caiu
@@ -61,6 +66,9 @@ publicar-nacional:
 RELATORIO_NACIONAL ?= data/nacional/verificacao.md
 verifica-nacional:
 	RAIO_X_DB=$(ORIGEM_NACIONAL) uv run python -m scripts.verifica --anos-ceap $(ANOS_CEAP) --saida $(RELATORIO_NACIONAL) $(ARGS)
+# Como `verifica-publico`, sobre o banco nacional (ORIGEM_NACIONAL -> DESTINO_NACIONAL, antes de mover o arquivo para a Vercel).
+verifica-publico-nacional:
+	uv run python -m scripts.verifica_publico --origem $(ORIGEM_NACIONAL) --publico $(DESTINO_NACIONAL)
 # Como `deploy-check`, mas sobre a base nacional; reprova se a base da amostra (ou qualquer outro .duckdb) estiver na árvore.
 deploy-check-nacional:
 	uv run python -m ingest.deploy_check --raiz . --publico $(DESTINO_NACIONAL)

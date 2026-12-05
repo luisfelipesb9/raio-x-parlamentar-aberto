@@ -32,6 +32,7 @@ make dev-demo       # API sobre o banco da demo (sal e banco já definidos)
 make test           # pytest
 make lint           # ruff
 make verifica       # recalcula governismo e CEAP dos brutos e confronta com o banco
+make verifica-publico # confere o banco público enxuto contra a origem pseudonimizada (tabelas, hash, findings, fatos, contagens, sem CPF)
 make deploy-check   # confere que só a base pública seria publicada
 make checa-pii      # guarda de dados pessoais
 make dev            # só a API (exige RAIO_X_ID_SALT e, para outro banco, RAIO_X_DB); o site roda à parte: `pnpm dev` em web/

@@ -35,3 +35,17 @@ def test_sample_publico_gera_a_origem_pseudonimizada_e_termina_em_publicar():
     assert alvo.rstrip().splitlines()[-1].strip() == "$(MAKE) publicar"
     assert f"--db {PUBLICO}" not in alvo
     assert "data/" not in ORIGEM  # o arquivo público só nasce em `publicar`
+
+
+# ---------- make verifica-publico (ADR-011: conferir o público contra a origem) ----------
+def test_verifica_publico_confere_o_destino_contra_a_origem():
+    alvo = _alvo("verifica-publico")
+    assert "python -m scripts.verifica_publico" in alvo
+    assert "--origem $(ORIGEM)" in alvo and "--publico $(DESTINO)" in alvo
+    assert "verifica-publico" in MAKEFILE.splitlines()[0].split()
+
+
+def test_verifica_publico_nacional_usa_as_variaveis_do_nacional():
+    alvo = _alvo("verifica-publico-nacional")
+    assert "--origem $(ORIGEM_NACIONAL)" in alvo and "--publico $(DESTINO_NACIONAL)" in alvo
+    assert "verifica-publico-nacional" in MAKEFILE.splitlines()[0].split()

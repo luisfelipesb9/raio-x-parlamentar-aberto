@@ -1,5 +1,5 @@
 # ADR-011 — Banco público enxuto e API sem snapshot global de fatos
-Status: Aceito · 2026-11-26. Implementado: o passo `publicar/` (PR #45) e a API sob demanda (PR #48). **NÃO implementado:** o item de `make verifica` no banco público (ver Consequências). Aceite com dados nacionais reais ainda pendente.
+Status: Aceito · 2026-11-26. Implementado: o passo `publicar/` (PR #45), a API sob demanda (PR #48) e a conferência no banco público, `make verifica-publico` (issue #68; ver Consequências). Aceite com dados nacionais reais ainda pendente.
 
 ## Contexto
 A pesquisa de viabilidade ([`pesquisa.md`](../ampliacao/pesquisa.md)) e as medições ([`medicoes.md`](../ampliacao/medicoes.md))
@@ -66,10 +66,11 @@ passar de **10 s**. Qualquer custo exige novo ok do dono do projeto.
 
 ## Consequências
 - O banco público deixa de ser reprodutível por `make verifica` sozinho (faltam as despesas cruas): `verifica` continua rodando
-  no banco de trabalho completo (a origem pseudonimizada). **A parte "no público passa a conferir que findings, contagens (`publicacao_meta`)
-  e ausência de CPF batem com o banco de origem (hash registrado)" NÃO foi implementada**: hoje `publicar` registra o hash em
-  `publicacao_meta.origem_sha256` e a varredura de CPF roda dentro dele, mas `scripts/verifica.py` não lê o banco público. Pendência aberta
-  em `docs/HANDOFF.md` (seção Pendências).
+  no banco de trabalho completo (a origem pseudonimizada). Para o público há `make verifica-publico` (`scripts/verifica_publico.py`), que confere, contra
+  a origem de onde o arquivo saiu: as tabelas do arquivo, o hash da origem, os findings e a `inferencia` (conteúdo inteiro), os fatos dos tipos integrais
+  (conteúdo) e os demais fatos (idênticos à origem, citados por evidência), as contagens de `publicacao_meta` e a ausência de CPF íntegro; sai com 1 se divergir.
+  **Não confere** o conteúdo de `graph_node`/`graph_edge` (só a contagem) nem o de `entity_link`/`entity_ambiguity` (só a varredura de CPF), e a janela de votos
+  e a cobertura usam os mesmos métodos do `Store` que o `publicar`. Que a origem é fiel ao bruto continua sendo do `make verifica`.
 - Menos dado pessoal publicado (minimização, LGPD): despesas e doações que não sustentam achado ficam só no banco local.
   Quem quiser tudo reproduz com `make ingest` (código aberto).
 - Mudança de arquitetura em `repo/`, `api/`, nova pasta `publicar/` e `Makefile`; migração do banco público atual por regeneração.
@@ -79,5 +80,5 @@ passar de **10 s**. Qualquer custo exige novo ok do dono do projeto.
 ## Verificação (critérios de aceite)
 Amostra de 20: respostas de `/deputados`, `/findings`, `/grafo`, `/perguntar`, `/comparar` iguais antes e depois.
 Escala: teste sintético (amostra replicada com chaves distintas, **rotulado como sintético**) mede arquivo, pico de RAM e
-partida a frio; depois, os mesmos números com dados nacionais reais. `make verifica`, `ingest.varredura` (0 CPF íntegro de
-terceiro), `make deploy-check` e `seo-smoke` verdes.
+partida a frio; depois, os mesmos números com dados nacionais reais. `make verifica`, `make verifica-publico`, `ingest.varredura` (0 CPF
+íntegro de terceiro), `make deploy-check` e `seo-smoke` verdes.

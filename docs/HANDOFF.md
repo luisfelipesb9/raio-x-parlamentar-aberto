@@ -24,6 +24,7 @@ Desde 30/11/2026 o site e a API de produção cobrem os **513 deputados em exerc
 make setup && make test          # testes Python (pytest); web: `pnpm test` (unit) e `pnpm e2e` (Playwright), em web/
 make sample                      # amostra: ingere 20 deputados de MG (votações de fev–mar/2025, CEAP do arquivo de 2024, TSE 2022) + roda o motor -> data/sample/raio_x_sample.duckdb
 make verifica                    # confere governismo e CEAP contra os brutos (ver "Cobertura e verificação")
+make verifica-publico            # confere o banco público enxuto contra a origem pseudonimizada (depois de `make publicar`)
 RAIO_X_DB=data/sample/raio_x_sample.duckdb make dev    # API em http://localhost:8000 (/docs)
 cd web && pnpm install && pnpm dev                     # web em http://localhost:3000
 ```
@@ -54,10 +55,9 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 5. Validação com leigos (plano, passo 9): não feita. Comparação externa: parcial, R01 e R05 em amostra
    de 20 deputados da base nacional; R04 não comparada, Jarbas fora do ar (`docs/relatorio/comparacao-externa.md`).
 6. Fato `processo` (guardrail R08) ainda sem fonte: o guardrail existe, mas nenhum plugin produz `processo`.
-7. **Pendência da ADR-011, não implementada:** `make verifica` no banco público enxuto. O banco público não tem as despesas cruas, então
-   `verifica` roda só na origem pseudonimizada. Falta fazê-lo, no público, conferir que findings, contagens (`publicacao_meta`) e ausência de
-   CPF batem com a origem (hash `origem_sha256` já está registrado). Também pendente: repetir o teste de escala com dados nacionais reais
-   (`docs/ampliacao/medicoes.md`, seção 5, é sintético).
+7. **Pendência da ADR-011:** repetir o teste de escala com dados nacionais reais (`docs/ampliacao/medicoes.md`, seção 5, é sintético).
+   A outra pendência, a conferência no banco público enxuto, está implementada: `make verifica-publico` (ver "Cobertura e verificação").
+   Ela foi testada só com banco sintético; ainda **não rodou sobre o público nacional real** (`make verifica-publico-nacional`).
 
 8. **Ingest nacional (Onda 4): rodada real feita em 27/11/2026** (513 deputados; medições e o que não foi verificado em `docs/ampliacao/rodada-nacional.md`).
    Receita: ingerida em 30/11/2026 (competência 2026-11; ressalvas sobre o endereço dos arquivos em `docs/ampliacao/ingest-nacional.md`). Para repetir a rodada:
@@ -92,6 +92,22 @@ Escopo da amostra: 2.083 emendas ligadas (o total global da CGU é 37.297 ligada
   Última rodada na amostra: 44 conferências, 0 divergências; ela exigiu `--gerar-manifesto` (a conferência `--online`
   não foi executada).
 
+- **`make verifica-publico`** (`scripts/verifica_publico.py`; `make verifica-publico-nacional` para o nacional): roda **no banco público**, que não
+  tem as despesas cruas, e o compara com a origem pseudonimizada de onde saiu (`ORIGEM` e `DESTINO`, as mesmas variáveis do `make publicar`).
+  Sai com 1 em divergência e com 2 se um dos arquivos não existir ou não for um banco DuckDB legível. **O que confere:**
+  (a) o público tem exatamente as 8 tabelas esperadas (tabela ou view a mais, ou a menos, diverge);
+  (b) o sha256 do arquivo de origem bate com `publicacao_meta.origem_sha256`, e todas as chaves que o `publicar` sempre grava estão no meta (chave ausente é divergência);
+  (c) `finding` do público tem as mesmas linhas da origem, como multiconjunto (duplicata diverge) e com o conteúdo inteiro (cf, payload e explicação comparados como JSON);
+  (d) `inferencia` tem os mesmos findings, com o payload inteiro menos as `evidencias`, que o `publicar` tira de propósito;
+  (e) os fatos dos `tipos_integrais` do meta são idênticos aos da origem (contagem e resumo por tipo; em divergência cita ids), salvo o voto de votação não nominal, que o
+  `publicar` corta de propósito; os demais fatos do público existem idênticos na origem, são citados como evidência por algum finding (senão estão "fora do corte") e toda evidência dos findings tem o fato no público;
+  (f) as contagens do meta batem com a origem (fatos por tipo, total, deputados, findings, janela de votos, cobertura por fonte) e `fatos_publicados_por_tipo`, `n_nos` e `n_arestas` batem com o arquivo público;
+  (g) nenhum CPF íntegro no público (a varredura de `ingest.varredura`). Ids citados na saída passam pelo detector de CPF e são mascarados.
+  **O que NÃO confere (sai como "não verificado" na tabela, não como ok):** o conteúdo de `graph_node` e `graph_edge` (só a contagem; recalcular o grafo exigiria `graph.project`, que o
+  verificador não importa para ficar independente) e o de `entity_link` e `entity_ambiguity` (só passam pela varredura de CPF). Limites que continuam: a janela de votos e a cobertura por fonte usam os mesmos
+  métodos do `Store` que o `publicar` (um erro neles apareceria dos dois lados); o resumo dos fatos é um hash de 64 bits do DuckDB, que detecta alteração mas não impede quem refaça o arquivo e o meta juntos;
+  e o sha256 só amarra o arquivo de origem informado ao `publicar`. **Não prova que a origem é fiel ao bruto** (isso é do `make verifica`) **nem que o grafo foi calculado certo.**
+
 ## Operação e privacidade
 - A base de amostra **não é versionada**: contém CPF de terceiros (minimização, LGPD). Gere com `make sample`.
 - **Pare a API antes de `make ingest` / `make infer`**: o DuckDB trava o arquivo para escrita enquanto a API o mantém aberto.
@@ -118,7 +134,8 @@ arquivos da árvore como estáticos (código-fonte baixável) e não monta as ro
 1. `RAIO_X_ID_SALT=<segredo> make sample-publico` (a varredura precisa sair 0; gera a origem pseudonimizada em
    `$TMPDIR/raio_x_publico_origem.duckdb` (ou `/tmp`; mude com `ORIGEM=...`; fora da árvore, de propósito) e, por `make publicar`, o banco enxuto `data/sample/raio_x_publico.duckdb`,
    ADR-011). `make verifica` roda sobre a origem
-   (`RAIO_X_DB=$TMPDIR/raio_x_publico_origem.duckdb`), porque o banco enxuto não tem as despesas cruas. Guarde o sal fora do repositório
+   (`RAIO_X_DB=$TMPDIR/raio_x_publico_origem.duckdb`), porque o banco enxuto não tem as despesas cruas; depois rode `make verifica-publico`
+   (confere o enxuto contra essa origem, com a mesma `ORIGEM`; tem de sair 0). Guarde o sal fora do repositório
    e use sempre o mesmo, senão os ids pseudonimizados mudam a cada atualização.
 2. Em um clone limpo, copie só `data/sample/raio_x_publico.duckdb` e rode `make deploy-check` (reprova se houver
    outro `.duckdb` na árvore).
