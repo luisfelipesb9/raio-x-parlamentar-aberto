@@ -13,7 +13,8 @@ Cada passo apaga o que vai reafirmar (INSERT OR REPLACE não remove chave que su
 Modo nacional (sem --uf nem --amostra): o TSE é processado uma UF por vez (baixa, normaliza, grava e
 solta antes da próxima; bruto por UF em data/raw/tse/) e `--reusar-raw` pula a UF já baixada. O
 CEAP aceita vários anos (`--anos-ceap 2023,2024`), um zip por ano lido uma única vez.
-Ver docs/ampliacao/ingest-nacional.md.
+Ver docs/ampliacao/ingest-nacional.md. `--bens-tse` (opcional) junta ao passo `tse` os bens declarados dos
+candidatos ligados a deputado (ADR-013).
 """
 from __future__ import annotations
 

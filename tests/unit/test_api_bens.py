@@ -5,8 +5,6 @@ Banco de trabalho e banco público enxuto têm de responder igual. O texto é ne
 """
 from __future__ import annotations
 
-import json
-
 import pytest
 
 pytest.importorskip("fastapi")

@@ -14,6 +14,7 @@ Erros: RFC 7807 (`application/problem+json`); 404 claros; 422 para parâmetro in
 | `GET /deputados/{id}` | `PerfilDeputado` (+ resumo por categoria) |
 | `GET /deputados/{id}/findings` | `list[Finding]` (cf desc) |
 | `GET /deputados/{id}/metricas` | `MetricasDeputadoResposta`: `n_votos`, `n_votos_validos`, janela de votos e os `valores` do finding de cada regra de inferência (`finding_id: null` quando a regra não gerou finding); 404 se o deputado não existe |
+| `GET /deputados/{id}/bens` | `BensDeclaradosResposta`: bens declarados ao TSE na candidatura, por eleição, só `ordem`, `tipo` (categoria do TSE) e `valor`, com `cf`/`nivel` da identificação, links da fonte e um `aviso` (autodeclaração, não verificada, não indica irregularidade). Contexto, não achado: sem total, sem comparação, sem finding (ADR-013). Lista vazia se não há dado; 404 se o deputado não existe |
 | `GET /cobertura` | `CoberturaResposta`: janela das votações, agregado por fonte (tipos, nº de fatos, menor/maior `coletado_em`), nº de deputados e de findings |
 | `GET /findings/{id}/explicar` | `Explanation` |
 | `GET /grafo?centro=deputado:ID&profundidade=0..2&relacoes=a,b` | `GrafoResposta` (≤300 nós, `truncado`) |

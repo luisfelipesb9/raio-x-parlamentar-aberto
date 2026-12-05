@@ -11,6 +11,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
   inferência e contagens do banco completo e grava só os fatos que a API lê, sem chave primária, para caber na Vercel Hobby com 513 deputados.
 - `make verifica-publico` (e `verifica-publico-nacional`): confere, no banco público enxuto, as tabelas, o hash da origem, os findings, a inferência, os fatos
   e as contagens de `publicacao_meta` contra a origem pseudonimizada e a ausência de CPF íntegro; sai com 1 em divergência (pendência da ADR-011). O conteúdo do grafo e dos vínculos não é conferido.
+- Bens declarados dos candidatos (TSE), só como contexto ([ADR-013](docs/adr/ADR-013-bens-declarados-contexto.md)): fato `bem_declarado` (categoria e valor, sem a descrição livre), coleta opcional `--bens-tse`, `GET /deputados/{id}/bens` e bloco na ficha. Sem regra, finding, soma ou comparação de patrimônio.
 ### Alterado
 - A API, quando o banco foi gerado por `make publicar`, deixa de carregar todos os fatos na partida: lê o grafo materializado e consulta
   o DuckDB por deputado. Com o banco de trabalho completo (`make dev`) continua no caminho antigo. As respostas não mudam.
