@@ -18,9 +18,10 @@ pnpm dev                                                                        
 | `pnpm lint` | ESLint (sem `any`) + `tsc --noEmit` |
 | `pnpm test` | Vitest (lógica pura: níveis, cliente da API, trilha, grafo, glossário, resumo) |
 | `pnpm build` | build de produção |
-| `pnpm e2e` | Playwright em `../tests/e2e` (desktop + mobile 375px) contra a API real; sobe API e web sozinho, ou reaproveita 8000/3000 |
+| `pnpm e2e` | Playwright em `../tests/e2e` contra a API real, em 3 projetos: `desktop` e `mobile-375` (Chromium) e `webkit` (desktop). O `firefox` é opcional: só entra com `E2E_FIREFOX=1` e ainda não foi verificado (o Firefox 159 do Playwright não abriu no macOS 27.0.1 em 05/12/2026). Sobe API e web sozinho, ou reaproveita 8000/3000 |
 
-Playwright está fixado em 1.63.0 por casar com o Chromium já em cache (`~/Library/Caches/ms-playwright`).
+`@playwright/test` está fixado em 1.65.1 exato (até um minor troca a versão dos navegadores). Para os navegadores: `pnpm exec playwright install chromium webkit` (e `firefox`, se for usar `E2E_FIREFOX=1`) (ficam em `~/Library/Caches/ms-playwright`).
+Um projeto só: `pnpm e2e --project=webkit`. `tests/e2e/axe.spec.ts` roda o axe-core (`@axe-core/playwright`) nas telas principais e reprova violação séria ou crítica (WCAG 2.x A/AA). O axe não substitui o teste com leitor de tela: roteiro em `docs/ux/roteiro-leitor-de-tela.md`.
 O e2e define `NEXT_PUBLIC_E2E=1` no build, que expõe `window.__raioXCy` (instância do Cytoscape) só para o teste de clique no canvas.
 
 ## Identidade visual ("raio-x")
