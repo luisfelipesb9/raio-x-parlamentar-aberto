@@ -1,7 +1,12 @@
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const pct = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 });
 
+const brlCentavos = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export const formataReais = (v: number): string => brl.format(v);
+/** Valores pequenos (R$ por habitante) precisam dos centavos: R$ 7,55 não pode virar R$ 8. */
+export const formataReaisCentavos = (v: number): string =>
+  v > 0 && v < 0.005 ? "menos de R$ 0,01" : brlCentavos.format(v);
 export const formataPercentual = (fracao: number): string => pct.format(fracao);
 
 /**

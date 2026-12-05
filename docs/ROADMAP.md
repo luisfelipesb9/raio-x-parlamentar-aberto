@@ -5,7 +5,7 @@ Antes de começar, abra uma issue (modelos "Nova fonte" ou "Nova regra") e leia 
 
 | Item | O que é | Bom para começar? |
 |---|---|---|
-| Fonte IBGE | Dados de municípios para contextualizar emendas e votos por município | Sim |
+| Fonte IBGE | Feito (#22, ADR-012): população estimada por município e emendas por habitante na R07. Falta: ligar `ibge` na ingestão nacional real, destacar a métrica na ficha e, se quiser, trazer área e outros dados de município | Sim |
 | Bens declarados no TSE | Feito (ADR-013): contexto na ficha (`--bens-tse`, só categoria e valor), sem regra de evolução patrimonial. Falta rodar a coleta real e conferir a identificação; só 2022 é coletado e exposto; outros anos (2018, 2020) exigem decidir como mostrar mais de uma declaração (issue #23) | Não (cuidado com identidade e com a ética do tema) |
 | Presença e frentes parlamentares da Câmara | Novos fatos da API da Câmara para a ficha | Sim |
 | Calibração dos fatores de certeza | Hoje são escolhas do especialista; calibrar com dados rotulados e documentar o método | Não |

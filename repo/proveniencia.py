@@ -31,6 +31,7 @@ ORIGEM_POR_FONTE_FATO: dict[str, str] = {
     "tse_bem_candidato": "tse",
     "opensanctions_br_pep": "opensanctions",
     "brasilapi_cnpj": "rfb",
+    "ibge_agregados_populacao": "ibge",
 }
 
 

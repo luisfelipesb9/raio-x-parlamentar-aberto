@@ -33,7 +33,7 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 | Componente | Status |
 |---|---|
 | contracts/ (Fact, Finding, Explanation, Graph) v0.2.0 | pronto |
-| sources/: camara, ceap, cgu, tse, opensanctions, rfb | prontos, com testes de fixture |
+| sources/: camara, ceap, cgu, tse, opensanctions, rfb, ibge | prontos, com testes de fixture (`ibge`, #22: população por município; fora dos alvos do Makefile, ligue com `--fontes ...,ibge`; não rodada na base nacional real) |
 | ingest/pipeline + ingest/resolve (candidatura, emenda, pep, cnpj) | pronto; links com CF e tabela de ambiguidades |
 | repo/ DuckDB (`Store`, `read_only`, migrations 001/002) | pronto |
 | engine: CF MYCIN, loader YAML, forward, backward com `requer` e detecção de ciclo, explain | pronto |

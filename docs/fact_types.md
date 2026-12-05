@@ -18,6 +18,7 @@ Mudar este arquivo = ADR.
 | candidatura | sq_candidato | ano, cpf, nome, nome_urna, cargo, uf, partido, [deputado_id] | tse (B) |
 | doacao | id_receita | sq_candidato, doador_nome, doador_cpf_cnpj, valor, data, tipo_doador(PF/PJ/proprio/partido) | tse (B) |
 | votos_municipio | `{ano}:{sq}:{ibge}` | ano, sq_candidato, municipio_ibge, uf, votos, votos_validos_municipio | tse (B) |
+| populacao_municipio | `{ano}:{municipio_ibge}` | municipio_ibge (7 dígitos), nome, uf (None se ausente), ano, populacao(int > 0); sem dado = sem fato (ADR-012) | ibge (B) |
 | bem_declarado | `{ano}:{sq}:{ordem}` (repetida: `#2`; sem ordem: `sem-ordem`) | ano, sq_candidato, ordem, tipo_bem_codigo, tipo_bem (categoria do TSE), valor(float, None se ausente/ilegível), [deputado_id, deputado_cf]; **sem a descrição livre do bem** (ADR-013) | tse (B) |
 | pep | id_opensanctions | nome, [cpf], cargo, orgao, inicio, [fim] | opensanctions (B) |
 | empresa | cnpj | razao_social (None se a raiz não consta), situacao, cnae, [municipio_ibge], nome_fantasia, uf, abertura; só na fonte `receita_dados_abertos_cnpj`: municipio_nome, matriz(bool), competencia (`municipio_ibge` é sempre None nela: os arquivos trazem código TOM/SIAFI) | rfb (B): `brasilapi_cnpj` ou `receita_dados_abertos_cnpj` |

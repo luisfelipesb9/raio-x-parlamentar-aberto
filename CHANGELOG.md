@@ -11,6 +11,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
   inferência e contagens do banco completo e grava só os fatos que a API lê, sem chave primária, para caber na Vercel Hobby com 513 deputados.
 - `make verifica-publico` (e `verifica-publico-nacional`): confere, no banco público enxuto, as tabelas, o hash da origem, os findings, a inferência, os fatos
   e as contagens de `publicacao_meta` contra a origem pseudonimizada e a ausência de CPF íntegro; sai com 1 em divergência (pendência da ADR-011). O conteúdo do grafo e dos vínculos não é conferido.
+- Fonte IBGE ([ADR-012](docs/adr/ADR-012-fonte-ibge-populacao-e-emendas-por-habitante.md), issue #22): população estimada por município (API de agregados, tabela 6579, uma requisição),
+  fato `populacao_municipio`, `--fontes ibge` e `--ano-populacao`. A R07 passa a informar as emendas por habitante das cidades de destino quando há população, com a conta exposta (numerador, período das emendas, cidades); limiar e CF não mudam. IBGE indisponível não derruba a rodada.
 - Bens declarados dos candidatos (TSE), só como contexto ([ADR-013](docs/adr/ADR-013-bens-declarados-contexto.md)): fato `bem_declarado` (categoria e valor, sem a descrição livre), coleta opcional `--bens-tse`, `GET /deputados/{id}/bens` e bloco na ficha. Sem regra, finding, soma ou comparação de patrimônio.
 ### Alterado
 - A API, quando o banco foi gerado por `make publicar`, deixa de carregar todos os fatos na partida: lê o grafo materializado e consulta
