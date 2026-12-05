@@ -709,7 +709,8 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--max-pep", type=int, help="limita entidades lidas do OpenSanctions (teste)")
     ap.add_argument("--reusar-raw", action="store_true",
                     help="usa o bruto já baixado em vez de baixar de novo: Câmara (data/raw/camara/), "
-                         "TSE por UF (data/raw/tse/) e Receita por CNPJ (data/raw/rfb/). O bruto da "
+                         "TSE por UF (data/raw/tse/), Receita por CNPJ (data/raw/rfb/) e população do IBGE "
+                         "(data/raw/ibge/). O bruto da "
                          "Câmara só é reaproveitado se o escopo gravado nele (legislatura, fonte e "
                          "janela de votos) servir ao pedido")
     ap.add_argument("--detalhar-deputados", action="store_true",
