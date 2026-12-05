@@ -20,6 +20,8 @@ Mudar este arquivo = ADR.
 | candidatura | sq_candidato | ano, cpf, nome, nome_urna, cargo, uf, partido, [deputado_id] | tse (B) |
 | doacao | id_receita | sq_candidato, doador_nome, doador_cpf_cnpj, valor, data, tipo_doador(PF/PJ/proprio/partido) | tse (B) |
 | votos_municipio | `{ano}:{sq}:{ibge}` | ano, sq_candidato, municipio_ibge, uf, votos, votos_validos_municipio | tse (B) |
+| populacao_municipio | `{ano}:{municipio_ibge}` | municipio_ibge (7 dígitos), nome, uf (None se ausente), ano, populacao(int > 0); sem dado = sem fato (ADR-012) | ibge (B) |
+| bem_declarado | `{ano}:{sq}:{ordem}` (repetida: `#2`; sem ordem: `sem-ordem`) | ano, sq_candidato, ordem, tipo_bem_codigo, tipo_bem (categoria do TSE), valor(float, None se ausente/ilegível), [deputado_id, deputado_cf]; **sem a descrição livre do bem** (ADR-013) | tse (B) |
 | pep | id_opensanctions | nome, [cpf], cargo, orgao, inicio, [fim] | opensanctions (B) |
 | empresa | cnpj | razao_social (None se a raiz não consta), situacao, cnae, [municipio_ibge], nome_fantasia, uf, abertura; só na fonte `receita_dados_abertos_cnpj`: municipio_nome, matriz(bool), competencia (`municipio_ibge` é sempre None nela: os arquivos trazem código TOM/SIAFI) | rfb (B): `brasilapi_cnpj` ou `receita_dados_abertos_cnpj` |
 | socio | `{cnpj}:{nome_norm}[#n]` | cnpj, nome, cpf_cnpj (CPF sempre mascarado `***NNNNNN**`, ou CNPJ se PJ), qualificacao, tipo_socio, entrada | rfb (B): as mesmas duas fontes |
@@ -44,3 +46,8 @@ Mudar este arquivo = ADR.
 - O contrato dos tipos **não muda**: `cnpj` (`despesa_ceap`, `sancao`, `empresa`, `socio`), `doador_cpf_cnpj` e `cpf_cnpj` continuam string de 14 caracteres, sem máscara. O "só dígitos" do cabeçalho vale para o CNPJ numérico; o alfanumérico é gravado em maiúsculas, sem `.`, `/` e `-`. CPF segue com 11 dígitos.
 - Uma única implementação de forma e DV (módulo 11 sobre `ord(c) - 48`) em `contracts/cnpj.py` (`normalizar_cnpj`, `cnpj_valido`, `dv_cnpj`; puro, só stdlib, sem mudar `CONTRACT_VERSION`; `sources/rfb/normalizacao.py` reexporta). Usam: `sources/ceap`, `tse`, `rfb`, `cgu`, `ingest/resolve` e `graph/build.py`. Fornecedor com CNPJ alfanumérico não perde o documento nem vira CPF (11 posições).
 - `engine/predicates/circuito.py` já comparava strings de 14 posições e não precisou mudar (teste de regressão adicionado).
+
+## Nota (ADR-013): bem_declarado
+- `bem_declarado` é **contexto**, nunca insumo de regra: sem predicado, sem finding, sem nó no grafo, sem soma nem comparação (nem entre eleições).
+- A descrição livre do bem (`DS_BEM_CANDIDATO`) não é guardada (pode ter endereço, placa, conta e nome de terceiros): a linha é lida, mas só categoria e valor são copiados. `valor` é o declarado, em reais; `None` quando o TSE não informa. `deputado_id` só existe quando a candidatura foi ligada ao deputado com `deputado_cf` presente e ≥ 0,8 (a API confere de novo na leitura). Só a eleição de 2022 é coletada e exposta.
+- `chave` e `id_oficial` embutem o SQ_CANDIDATO (11 dígitos); a varredura de CPF os aceita (#55). `CONTRACT_VERSION` não muda (ver o ADR).

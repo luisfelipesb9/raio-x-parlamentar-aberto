@@ -40,6 +40,31 @@ export interface BacklinksResposta {
   backlinks: Backlink[];
 }
 
+export interface BemDeclarado {
+  ordem: number | null;
+  tipo: string | null;
+  valor: number | null;
+}
+
+export type Nivel = "alta" | "media" | "indicio" | "inconclusivo";
+
+export interface BensDeclaradosResposta {
+  deputado_id: string;
+  fonte_na_base: boolean;
+  declaracoes: DeclaracaoBens[];
+  aviso: string;
+}
+
+export interface DeclaracaoBens {
+  ano: number;
+  sq_candidato: string;
+  itens: BemDeclarado[];
+  cf: number;
+  nivel: Nivel;
+  url_fonte: string | null;
+  url_consulta: string;
+}
+
 export interface CoberturaResposta {
   contract_version: string;
   janela_votos: JanelaVotos;
@@ -63,8 +88,6 @@ export interface FonteCobertura {
   coletado_em_min: string | null;
   coletado_em_max: string | null;
 }
-
-export type Nivel = "alta" | "media" | "indicio" | "inconclusivo";
 
 export interface ComparacaoCategoria {
   categoria: string;

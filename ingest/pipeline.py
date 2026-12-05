@@ -13,7 +13,8 @@ Cada passo apaga o que vai reafirmar (INSERT OR REPLACE não remove chave que su
 Modo nacional (sem --uf nem --amostra): o TSE é processado uma UF por vez (baixa, normaliza, grava e
 solta antes da próxima; bruto por UF em data/raw/tse/) e `--reusar-raw` pula a UF já baixada. O
 CEAP aceita vários anos (`--anos-ceap 2023,2024`), um zip por ano lido uma única vez.
-Ver docs/ampliacao/ingest-nacional.md.
+Ver docs/ampliacao/ingest-nacional.md. `--bens-tse` (opcional) junta ao passo `tse` os bens declarados dos
+candidatos ligados a deputado (ADR-013).
 """
 from __future__ import annotations
 
@@ -27,6 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+import httpx
+
 from contracts import Fact
 from contracts.cnpj import normalizar_cnpj
 from ingest.pseudonimizar import pseudonimizar_fatos, salt_do_ambiente
@@ -38,18 +41,20 @@ from ingest.resolve import (
     resolver_peps,
 )
 from ingest.resolve.comum import cnpj_valido, deputados_unicos
-from repo.store import Store
+from repo.store import ANO_BENS, CF_MIN_BENS, Store
 from sources import REGISTRY
 from sources.camara.escopo import avaliar_reuso, escopo_da_coleta
 from sources.camara.lote import LEGISLATURA_PADRAO
 from sources.camara.source import FONTE as FONTE_CAMARA
 from sources.camara.source import FONTES_VOTOS
+from sources.ibge.source import ANO_PADRAO as ANO_POPULACAO_PADRAO
 from sources.rfb.receita_mensal import ProvedorReceitaMensal, diretorio_padrao
 from sources.rfb.resultado import ResultadoCnpj
+from sources.tse.source import FONTE_BENS
 
 FONTES_QUE_FILTRAM = ("ceap", "cgu", "tse", "opensanctions")  # só gravam o que é de deputado conhecido
 FONTES_RFB = ("brasilapi", "receita")
-ORDEM = ("camara", "ceap", "cgu", "tse", "opensanctions", "rfb")  # ordem de execução fixa
+ORDEM = ("camara", "ceap", "cgu", "tse", "opensanctions", "rfb", "ibge")  # ordem de execução fixa
 
 
 # ---------- utilidades puras (testadas) ----------
@@ -136,6 +141,7 @@ class Opcoes:
     reusar_raw: bool = False
     detalhar_deputados: bool = False  # GET /deputados/{id}: cpf e nome civil (só os do escopo)
     incluir_proposicoes: bool = False  # proposicao/autoria (alimenta a R05)
+    incluir_bens_tse: bool = False  # bem_declarado dos candidatos ligados a deputado (ADR-013)
     max_proposicoes: int | None = 300
     # arquivos em lote da Câmara (ADR-014): opt-in; a presença vale para a janela de votos
     incluir_presenca: bool = False  # `presenca`: presença em eventos encerrados de janela_inicio..janela_fim
@@ -155,6 +161,7 @@ class Opcoes:
     receita_dir: str | None = None  # base dos zips (padrão: `receita/` ao lado da pasta dos brutos)
     receita_competencia: str | None = None  # AAAA-MM; None: a mais recente que responder
     receita_baixar: bool = True  # False: só usa os zips que já estão em `receita_dir`
+    ano_populacao: int = ANO_POPULACAO_PADRAO  # passo `ibge`: ano da estimativa de população
 
 
 @dataclass
@@ -528,8 +535,13 @@ class Pipeline:
         """Uma UF por vez: baixa, normaliza, grava e solta antes de ir para a próxima. No modo
         nacional o pico de memória é o de uma UF, não o das 27 somadas."""
         src = self.registry["tse"]()
+        if self.opcoes.incluir_bens_tse and not callable(getattr(src, "fetch_bens", None)):
+            raise ValueError("--bens-tse: a fonte tse não tem fetch_bens")
+        if self.opcoes.incluir_bens_tse and self.opcoes.ano_eleicao != ANO_BENS:
+            raise ValueError(f"--bens-tse: só a eleição de {ANO_BENS} é coletada (ADR-013); mostrar "
+                             "outras exige decidir como exibir mais de uma declaração")
         total = {"total": 0, "ligados": 0, "ambiguos": 0, "sem_match": 0}
-        contagem = {"gravadas": 0, "doacoes": 0, "votos": 0}
+        contagem = {"gravadas": 0, "doacoes": 0, "votos": 0, "bens": 0}
         for uf_escopo in self._ufs_do_escopo():
             partes = self._partes_tse(src, uf_escopo)
             for uf, raw in partes:
@@ -538,7 +550,9 @@ class Pipeline:
         self.relatorio["tse"] = {"candidaturas": total,
                                  "candidaturas_gravadas": contagem["gravadas"],
                                  "doacoes": contagem["doacoes"],
-                                 "votos_municipio": contagem["votos"]}
+                                 "votos_municipio": contagem["votos"],
+                                 **({"bens_declarados": contagem["bens"]}
+                                    if self.opcoes.incluir_bens_tse else {})}
 
     def _gravar_uf_tse(self, src: Any, raw: dict, uf: str | None, total: dict[str, int],
                        contagem: dict[str, int]) -> None:
@@ -567,6 +581,48 @@ class Pipeline:
         self._gravar(doa + vot)
         contagem["doacoes"] += len(doa)
         contagem["votos"] += len(vot)
+        if o.incluir_bens_tse:
+            contagem["bens"] += self._gravar_bens(src, uf or raw.get("uf"), ficam, todos_sq)
+        else:  # sem a flag, mesmo assim some o bem de quem deixou de ter identidade firme
+            self._apagar_bens_sem_dono(ficam, todos_sq)
+
+    @staticmethod
+    def _donos_dos_bens(candidaturas: list[Fact]) -> dict[str, Fact]:
+        """Candidaturas com identidade firme: ligadas a deputado com `deputado_cf` PRESENTE e ≥
+        `CF_MIN_BENS`. Patrimônio é dado sensível: cf ausente bloqueia, nunca vira 1,0."""
+        return {f.chave: f for f in candidaturas if f.atributos.get("deputado_id")
+                and (cf := f.atributos.get("deputado_cf")) is not None and cf >= CF_MIN_BENS}
+
+    def _apagar_bens_sem_dono(self, candidaturas: list[Fact], todos_sq: list[str]) -> None:
+        dono = self._donos_dos_bens(candidaturas)
+        self.store.delete_facts("bem_declarado", fonte=FONTE_BENS, onde={
+            "sq_candidato": [sq for sq in todos_sq if sq not in dono],
+            "ano": [self.opcoes.ano_eleicao]})
+
+    def _gravar_bens(self, src: Any, uf: str | None, candidaturas: list[Fact],
+                     todos_sq: list[str]) -> int:
+        """`bem_declarado` (ADR-013) só dos candidatos já ligados a deputado com certeza ≥
+        `CF_MIN_BENS`; carrega `deputado_id` e `deputado_cf` da candidatura. O arquivo do TSE traz
+        todos os cargos: o resto é descartado aqui. Sem UF conhecida não há o que pedir."""
+        if not uf:
+            self.log("    bens: UF desconhecida, nada a buscar")
+            return 0
+        dono = self._donos_dos_bens(candidaturas)
+        o = self.opcoes
+        bruto = src.fetch_bens(uf, ano=o.ano_eleicao, reusar_raw=o.reusar_raw)
+        if bruto.get("linhas_descartadas"):  # só a contagem: o conteúdo da linha nunca é registrado
+            self.log(f"    bens: {bruto['linhas_descartadas']} linha(s) descartada(s) "
+                     "(malformadas ou sem cara de bem)")
+        bens = []
+        for f in src.normalize({"ano": o.ano_eleicao, "bens": bruto.get("bens", [])}):
+            if (c := dono.get(f.atributos["sq_candidato"])) is not None:
+                extra = {"deputado_id": c.atributos["deputado_id"],
+                         "deputado_cf": c.atributos["deputado_cf"]}
+                bens.append(f.model_copy(update={"atributos": {**f.atributos, **extra}}))
+        self.store.delete_facts("bem_declarado", fonte=FONTE_BENS,
+                                onde={"sq_candidato": todos_sq, "ano": [o.ano_eleicao]})
+        self._gravar(bens)
+        return len(bens)
 
     @staticmethod
     def _votos_por_municipio(src: Any, raw: dict, sqs: set[str], uf: str | None) -> list[Fact]:
@@ -649,6 +705,36 @@ class Pipeline:
         if res.relatorio or res.nao_encontrados:
             self.relatorio["rfb"] |= {**res.relatorio, "nao_encontrados": res.nao_encontrados}
 
+    def _passo_ibge(self) -> None:
+        """População estimada por município (denominador do "emendas por habitante" da R07). Não
+        depende de deputado: com `--uf` grava só os municípios da UF; sem ela, todos. Regrava o
+        mesmo ano sem duplicar (outro ano continua no banco).
+
+        IBGE fora do ar, bloqueando (403), com 5xx esgotado ou com resposta inválida NÃO derruba a
+        rodada (a população é só contexto da R07): o motivo vai ao log e ao relatório
+        (`{"indisponivel": motivo}`) e a população já gravada fica como estava. Erro de
+        programação (qualquer outra exceção) continua subindo."""
+        o = self.opcoes
+        src = self.registry["ibge"]()
+        try:
+            raw = chamar_fetch(src, ano=o.ano_populacao, reusar_raw=o.reusar_raw)
+        except (httpx.HTTPError, ValueError) as e:
+            motivo = f"{type(e).__name__}: {e}"
+            self.log(f"    ATENÇÃO: IBGE indisponível, população não atualizada e a anterior mantida "
+                     f"({motivo})")
+            self.relatorio["ibge"] = {"indisponivel": motivo}
+            return
+        fatos = [f for f in src.normalize(raw)
+                 if not o.uf or f.atributos.get("uf") == o.uf.upper()]
+        if fatos:
+            onde: dict[str, Collection] = {"ano": [o.ano_populacao]}
+            if o.uf:
+                onde["uf"] = [o.uf.upper()]
+            self.store.delete_facts("populacao_municipio", fonte=fatos[0].fonte, onde=onde)
+        self._gravar(fatos)
+        self.relatorio["ibge"] = {"ano": o.ano_populacao, "municipios": len(fatos),
+                                  "populacao_total": sum(f.atributos["populacao"] for f in fatos)}
+
     def _cnpjs_para_rfb(self, limite: int | None, fonte_fato: str | None = None) -> list[str]:
         """Os `limite` CNPJs válidos de maior valor vistos em despesa_ceap/doacao (PJ) (todos, se
         `limite` for None), menos os que já têm `empresa` gravada: re-executar com o mesmo limite
@@ -728,6 +814,8 @@ def _parser() -> argparse.ArgumentParser:
                          "do mês atual até 3 meses atrás)")
     ap.add_argument("--receita-sem-baixar", dest="receita_baixar", action="store_false",
                     help="não baixa nada da Receita: usa só os zips que já estão em --receita-dir")
+    ap.add_argument("--ano-populacao", type=int, default=ANO_POPULACAO_PADRAO,
+                    help="ano da estimativa de população do IBGE (fonte ibge; padrão: %(default)s)")
     ap.add_argument("--max-votacoes", type=int, default=None,
                     help="teto de votações da janela toda (padrão: 30; sem teto com --nacional)")
     ap.add_argument("--janela-inicio", default="2025-01-01")
@@ -746,13 +834,17 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--max-pep", type=int, help="limita entidades lidas do OpenSanctions (teste)")
     ap.add_argument("--reusar-raw", action="store_true",
                     help="usa o bruto já baixado em vez de baixar de novo: Câmara (data/raw/camara/), "
-                         "TSE por UF (data/raw/tse/) e Receita por CNPJ (data/raw/rfb/). O bruto da "
+                         "TSE por UF (data/raw/tse/), Receita por CNPJ (data/raw/rfb/) e população do IBGE "
+                         "(data/raw/ibge/). O bruto da "
                          "Câmara só é reaproveitado se o escopo gravado nele (legislatura, fonte e "
                          "janela de votos) servir ao pedido")
     ap.add_argument("--detalhar-deputados", action="store_true",
                     help="GET /deputados/{id} (cpf, nome civil) só dos deputados do escopo")
     ap.add_argument("--incluir-proposicoes", action="store_true",
                     help="coleta proposicao/autoria (PL, PEC, PLP) dos deputados do escopo")
+    ap.add_argument("--bens-tse", dest="bens_tse", action="store_true",
+                    help="coleta os bens declarados (categoria e valor, sem a descrição livre) dos "
+                         "candidatos de 2022 já ligados a deputado; contexto, nunca regra (ADR-013)")
     ap.add_argument("--max-proposicoes", type=int, default=None,
                     help="teto de proposições (2 chamadas cada); padrão 300; sem teto com --nacional")
     ap.add_argument("--incluir-presenca", action="store_true",
@@ -782,11 +874,13 @@ def opcoes_da_cli(argv: list[str] | None = None) -> tuple[Opcoes, str | None]:
                 ano_eleicao=a.ano_eleicao, amostra=a.amostra,
                 limite_rfb=a.limite_rfb, rfb_fonte=a.rfb_fonte, receita_dir=a.receita_dir,
                 receita_competencia=a.receita_competencia, receita_baixar=a.receita_baixar,
+                ano_populacao=a.ano_populacao,
                 max_votacoes=max_votacoes,
                 janela_inicio=a.janela_inicio, janela_fim=a.janela_fim, max_pep=a.max_pep,
                 reusar_raw=a.reusar_raw, detalhar_deputados=a.detalhar_deputados,
                 incluir_proposicoes=a.incluir_proposicoes, max_proposicoes=max_prop,
                 incluir_presenca=a.incluir_presenca, incluir_frentes=a.incluir_frentes,
+                incluir_bens_tse=a.bens_tse,
                 pseudonimizar=a.pseudonimizar, fixture=a.fixture,
                 legislatura_completa=a.legislatura_completa, fonte_votos=a.fonte_votos,
                 reusar_dumps=a.reusar_dumps, retomar=a.retomar, nacional=a.nacional)

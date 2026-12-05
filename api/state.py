@@ -354,6 +354,12 @@ class AppState:
             deputado_id=int(deputado_id), n_votos=n_votos, n_votos_validos=n_validos,
             janela_votos=self.janela_votos(), metricas_por_regra=metricas)
 
+    def bens_do_deputado(self, deputado_id: str) -> tuple[list[Fact], bool]:
+        """(bens ligados a este deputado hoje, a base tem bens ingeridos?)"""
+        with self._lock:
+            store = self._get_store()
+            return store.bens_do_deputado(deputado_id), store.tem_bens()
+
     # ---- consultas pontuais (parametrizadas) ----
     def frentes(self, deputado_id: str) -> list[Fact]:
         """Fatos `frente` do deputado (lidos do banco, por deputado; nunca carregados no snapshot)."""

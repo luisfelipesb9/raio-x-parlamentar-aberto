@@ -33,7 +33,7 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 | Componente | Status |
 |---|---|
 | contracts/ (Fact, Finding, Explanation, Graph) v0.2.0 | pronto |
-| sources/: camara, ceap, cgu, tse, opensanctions, rfb | prontos, com testes de fixture |
+| sources/: camara, ceap, cgu, tse, opensanctions, rfb, ibge | prontos, com testes de fixture (`ibge`, #22: população por município; fora dos alvos do Makefile, ligue com `--fontes ...,ibge`; não rodada na base nacional real) |
 | ingest/pipeline + ingest/resolve (candidatura, emenda, pep, cnpj) | pronto; links com CF e tabela de ambiguidades |
 | repo/ DuckDB (`Store`, `read_only`, migrations 001/002) | pronto |
 | engine: CF MYCIN, loader YAML, forward, backward com `requer` e detecção de ciclo, explain | pronto |
@@ -43,6 +43,7 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 | Receita em massa (`--rfb-fonte receita`, `ProvedorReceitaMensal`; ver [ingest-nacional](ampliacao/ingest-nacional.md)) | pronta; rodada real em 30/11/2026 com a competência 2026-11 (32 arquivos, 7,2 GB; 199 s; pico de cerca de 2,0 GB). Só essa competência foi lida |
 | Pipeline nacional (`--nacional`, `make ingest-nacional`/`publicar-nacional`): flags da Câmara, escopo gravado no bruto, `verifica` com CEAP de vários anos | pronto; rodada nacional real em 27/11/2026 (513 deputados), medições em [rodada-nacional](ampliacao/rodada-nacional.md) |
 | Presença em eventos e frentes parlamentares (`--incluir-presenca`, `--incluir-frentes`; fatos `presenca` e `frente`; `GET /deputados/{id}/frentes`; [ADR-014](adr/ADR-014-presenca-e-frentes-da-camara.md)) | backend e testes prontos (sem rede, fixtures sintéticas); **rodada real não feita**; a ficha do site ainda não mostra as frentes; regra de assiduidade só como [proposta](regras/proposta-assiduidade.md) |
+| Bens declarados do TSE (`--bens-tse`, `bem_declarado`, `GET /deputados/{id}/bens`, bloco na ficha; [ADR-013](adr/ADR-013-bens-declarados-contexto.md)) | pronto e **opcional**, testado só com zips falsos e fixture sintética: a coleta real do arquivo de 2022 ainda **não foi rodada**. Só categoria e valor (a descrição livre nunca é guardada); só candidato ligado a deputado com cf ≥ 0,8 (conferido de novo na leitura; cf ausente bloqueia); só 2022; linha malformada é descartada e contada; sem regra, finding, soma ou comparação de patrimônio |
 | DB de amostra (`data/sample/raio_x_sample.duckdb`) | pronto, gerado por `make sample` |
 | web/ (ficha, grafo Cytoscape, perguntar/comparar, glossário) | **pronto**: rotas em `web/src/app` (busca, ficha, grafo, perguntar, comparar, glossário, fontes); lint/test/build e e2e Playwright em desktop, 375px e WebKit (verificados); Firefox opcional (`E2E_FIREFOX=1`) e não verificado (o binário não abriu no macOS 27.0.1); axe sem violações sérias nas telas principais (`tests/e2e/axe.spec.ts`); teste manual com leitor de tela pendente ([roteiro](ux/roteiro-leitor-de-tela.md), issue #21); identidade visual "raio-x" em `web/DESIGN.md` |
 | Relatório e roteiro de apresentação | `docs/relatorio/` (este commit) |

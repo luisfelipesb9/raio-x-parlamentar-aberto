@@ -17,4 +17,5 @@ limitacoes:
   - "Emendas Pix (transferências especiais) anteriores a 2027 não têm destino final rastreável; reduzem a certeza."
   - "Municípios sem registro de votos do deputado ficam fora da comparação; se ele teve 0% no resto do estado, a razão não é calculada."
   - "Só emendas com deputado identificado e valor empenhado > 0; emendas só com nome do autor são ignoradas."
+  - "O valor por habitante é a SOMA de todos os anos das emendas (o período aparece no achado) dividida pela população de um único ano (estimativa do IBGE para 1º de julho); não é valor anual. Só entram emendas com cidade identificada e cidades com população: o numerador (valor_emendas_com_populacao) pode ser bem menor que o valor total das emendas, que inclui emendas sem cidade. As cidades dessa conta incluem as sem voto registrado, por isso a contagem pode ser maior que a de 'cidades que receberam emendas'. O valor só mostra o tamanho das emendas frente à cidade, não diz se foi adequado e não muda a conclusão da regra."
 fonte_metodologica: "Radar do Voto"

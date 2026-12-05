@@ -19,9 +19,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api.schemas import (
     BacklinksResposta,
+    BemDeclarado,
+    BensDeclaradosResposta,
     CoberturaResposta,
     ComparacaoCategoria,
     ComparacaoResposta,
+    DeclaracaoBens,
     Diagnostico,
     FrenteDoDeputado,
     GrafoResposta,
@@ -37,7 +40,7 @@ from api.schemas import (
     Saude,
 )
 from api.state import AppState, Snapshot, SnapshotPublicado
-from contracts import CONTRACT_VERSION, Explanation, Finding, GraphNode, Nivel
+from contracts import CONTRACT_VERSION, Explanation, Fact, Finding, GraphNode, Nivel
 from graph import RELACOES, backlinks, normaliza_nome, recorte
 from repo.store import Store
 
@@ -75,6 +78,35 @@ def _perfil(snap: Snapshot | SnapshotPublicado, dep_id: str) -> PerfilDeputado:
         raise HTTPException(404, f"Deputado {dep_id} não encontrado.")
     fs = snap.findings_de(dep_id)
     return PerfilDeputado(**base.model_dump(), n_findings=len(fs), categorias=_categorias(fs))
+
+
+URL_DIVULGACAND = "https://divulgacandcontas.tse.jus.br/"
+AVISO_BENS = (
+    "Bens declarados à Justiça Eleitoral por quem se candidatou. É autodeclaração e não é verificada "
+    "por este site. Os valores podem não refletir o valor de mercado e não são atualizados depois da "
+    "eleição. Não indica irregularidade. Aqui aparece só o que foi declarado: não somamos nem "
+    "comparamos patrimônio.")
+
+
+def _bens(dep_id: str, fatos: list[Fact], fonte_na_base: bool) -> BensDeclaradosResposta:
+    """Agrupa os bens por eleição (hoje só 2022 chega aqui). Sem soma, comparação ou ranking.
+    `deputado_cf` ausente bloqueia o fato: para patrimônio, falta de certeza não vira certeza máxima."""
+    fatos = [f for f in fatos if f.atributos.get("deputado_cf") is not None]
+    por_ano: dict[int, list[Fact]] = {}
+    for f in fatos:
+        por_ano.setdefault(int(f.atributos["ano"]), []).append(f)
+    declaracoes = []
+    for ano in sorted(por_ano, reverse=True):
+        bens = sorted(por_ano[ano], key=lambda f: (f.atributos.get("ordem") is None,
+                                                   f.atributos.get("ordem") or 0, f.chave))
+        cf = min(float(f.atributos["deputado_cf"]) for f in bens)
+        declaracoes.append(DeclaracaoBens(
+            ano=ano, sq_candidato=str(bens[0].atributos["sq_candidato"]),
+            itens=[BemDeclarado(ordem=f.atributos.get("ordem"), tipo=f.atributos.get("tipo_bem"),
+                                valor=f.atributos.get("valor")) for f in bens],
+            cf=cf, nivel=Nivel.from_cf(cf), url_fonte=bens[0].url, url_consulta=URL_DIVULGACAND))
+    return BensDeclaradosResposta(deputado_id=dep_id, fonte_na_base=fonte_na_base,
+                                 declaracoes=declaracoes, aviso=AVISO_BENS)
 
 
 def _categorias(fs: list[Finding]) -> list[ResumoCategoria]:
@@ -184,6 +216,15 @@ def create_app(db_path: str | Path | None = None, *, store: Store | None = None,
         if deputado_id not in snap.deputados:
             raise HTTPException(404, f"Deputado {deputado_id} não encontrado.")
         return snap.findings_de(deputado_id)
+
+    @app.get("/deputados/{deputado_id}/bens", response_model=BensDeclaradosResposta,
+             responses=NAO_ENCONTRADO)
+    def bens(deputado_id: str = PathParam(pattern=ID_DEPUTADO)) -> BensDeclaradosResposta:
+        """Bens que o deputado declarou ao TSE como candidato: contexto, nunca alerta (ADR-013)."""
+        snap = state.snapshot()
+        if deputado_id not in snap.deputados:
+            raise HTTPException(404, f"Deputado {deputado_id} não encontrado.")
+        return _bens(deputado_id, *state.bens_do_deputado(deputado_id))
 
     @app.get("/deputados/{deputado_id}/frentes", response_model=PaginaFrentes,
              responses=NAO_ENCONTRADO)

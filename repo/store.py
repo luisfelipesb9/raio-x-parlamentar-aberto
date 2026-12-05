@@ -21,6 +21,10 @@ SCHEMA = "\n".join(p.read_text(encoding="utf-8") for p in MIGRATIONS)  # todas i
 # Arquivo público (ADR-011): só as tabelas novas; fact/finding/entity_* nascem por CREATE TABLE AS, sem chave primária.
 SCHEMA_PUBLICACAO = (Path(__file__).parent / "migrations" / "003_publicacao.sql").read_text(encoding="utf-8")
 TABELAS_PUBLICACAO = ("graph_node", "graph_edge", "inferencia", "publicacao_meta")
+# Bens declarados (ADR-013): patrimônio é dado sensível. Só se liga ao deputado a candidatura com
+# `deputado_cf` ≥ CF_MIN_BENS (cf ausente não vale) e só a eleição ANO_BENS é coletada e exposta.
+CF_MIN_BENS = 0.8
+ANO_BENS = 2022
 CHAVE_PUBLICADO = "gerado_em"  # a API só usa as tabelas novas se `publicacao_meta` tiver esta chave
 
 _COLUNAS_NDJSON = ("{tipo:'VARCHAR',chave:'VARCHAR',atributos:'VARCHAR',fonte:'VARCHAR',"
@@ -433,6 +437,35 @@ class Store:
             "WHERE tipo = 'voto' AND json_extract_string(atributos, '$.deputado_id') = ? "
             "ORDER BY chave", [str(deputado_id)]).fetchall()
         return [self._fato(r) for r in rows]
+
+    def bens_do_deputado(self, deputado_id: str) -> list[Fact]:
+        """Fatos `bem_declarado` (ADR-013) do deputado, só da eleição `ANO_BENS`.
+
+        A ligação é derivada na LEITURA da candidatura de hoje: vale só se a candidatura do mesmo SQ e
+        ano aponta para este deputado com `deputado_cf` ≥ `CF_MIN_BENS` (cf ausente bloqueia). Assim um
+        bem gravado quando a identidade era firme não continua aparecendo depois que ela deixou de ser.
+        O `deputado_id`/`deputado_cf` devolvidos são os da candidatura, não o carimbo gravado no bem."""
+        rows = self.con.execute(
+            "SELECT b.tipo, b.chave, b.atributos, b.fonte, b.id_oficial, b.url, b.coletado_em, "
+            "TRY_CAST(json_extract_string(c.atributos, '$.deputado_cf') AS DOUBLE) "
+            "FROM fact b JOIN fact c ON c.tipo = 'candidatura' "
+            "AND c.chave = json_extract_string(b.atributos, '$.sq_candidato') "
+            "AND json_extract_string(c.atributos, '$.ano') = json_extract_string(b.atributos, '$.ano') "
+            "WHERE b.tipo = 'bem_declarado' AND json_extract_string(b.atributos, '$.ano') = ? "
+            "AND json_extract_string(c.atributos, '$.deputado_id') = ? "
+            "AND TRY_CAST(json_extract_string(c.atributos, '$.deputado_cf') AS DOUBLE) >= ? "
+            "ORDER BY b.chave", [str(ANO_BENS), str(deputado_id), CF_MIN_BENS]).fetchall()
+        saida = []
+        for r in rows:
+            f = self._fato(r[:7])
+            f.atributos.update(deputado_id=str(deputado_id), deputado_cf=float(r[7]))
+            saida.append(f)
+        return saida
+
+    def tem_bens(self) -> bool:
+        """A base tem algum `bem_declarado` (a coleta é opcional: sem ele, ausência não diz nada)."""
+        return bool(self.con.execute(
+            "SELECT count(*) FROM (SELECT 1 FROM fact WHERE tipo = 'bem_declarado' LIMIT 1)").fetchone()[0])
 
     def frentes_do_deputado(self, deputado_id: str) -> list[Fact]:
         """Fatos `frente` de um deputado (participação em frentes parlamentares). A ordem do SQL é
