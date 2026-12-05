@@ -28,6 +28,7 @@ const FONTES: Record<string, string> = {
   tse_consulta_cand: "TSE: candidaturas",
   tse_prestacao_contas: "TSE: doações de campanha",
   tse_votacao_munzona: "TSE: votos por município",
+  tse_bem_candidato: "TSE: bens declarados pelos candidatos",
   opensanctions_br_pep: "OpenSanctions: pessoas politicamente expostas (PEP)",
   brasilapi_cnpj: "Receita Federal (via BrasilAPI): empresas e sócios",
   receita_dados_abertos_cnpj: "Receita Federal, dados abertos do CNPJ",
