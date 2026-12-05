@@ -21,7 +21,9 @@ PERMITIDOS = {("deputado", "cpf"), ("candidatura", "cpf"),
               # a chave da candidatura é o SQ_CANDIDATO (id público do TSE, 11 dígitos), e a de
               # `votos_municipio` o embute: coincidem com DV de CPF em ~1% dos casos e não são CPF
               ("candidatura", "chave"), ("candidatura", "id_oficial"),
-              ("votos_municipio", "chave"), ("votos_municipio", "id_oficial")}
+              ("votos_municipio", "chave"), ("votos_municipio", "id_oficial"),
+              # `bem_declarado` (ADR-013): chave `{ano}:{sq}:{ordem}` e id_oficial `{sq}:{ordem}`
+              ("bem_declarado", "chave"), ("bem_declarado", "id_oficial")}
 # tabelas materializadas por `publicar/` (ADR-011): (tabela, colunas de texto; a 1ª identifica a linha)
 TABELAS_MATERIALIZADAS = (("graph_node", ("id", "payload")),
                           ("graph_edge", ("origem", "destino", "rel", "payload")),
@@ -70,7 +72,8 @@ def _textos(valor: Any, caminho: str) -> Iterator[tuple[str, str]]:
     elif isinstance(valor, list):
         for v in valor:
             yield from _textos(v, caminho)
-    elif valor is not None:
+    elif valor is not None and not isinstance(valor, float):
+        # float é valor em reais (CPF é sempre texto ou inteiro): `123456789.12` fecha como CPF em ~1%
         yield caminho, str(valor)
 
 

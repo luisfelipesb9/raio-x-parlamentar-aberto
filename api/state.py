@@ -354,6 +354,10 @@ class AppState:
             deputado_id=int(deputado_id), n_votos=n_votos, n_votos_validos=n_validos,
             janela_votos=self.janela_votos(), metricas_por_regra=metricas)
 
+    def bens_do_deputado(self, deputado_id: str) -> list[Fact]:
+        with self._lock:
+            return self._get_store().bens_do_deputado(deputado_id)
+
     # ---- consultas pontuais (parametrizadas) ----
     def explicacao(self, finding_id: str) -> Explanation | None:
         with self._lock:

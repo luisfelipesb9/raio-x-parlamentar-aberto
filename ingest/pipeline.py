@@ -44,7 +44,11 @@ from sources.camara.escopo import avaliar_reuso, escopo_da_coleta
 from sources.camara.source import FONTES_VOTOS
 from sources.rfb.receita_mensal import ProvedorReceitaMensal, diretorio_padrao
 from sources.rfb.resultado import ResultadoCnpj
+from sources.tse.source import FONTE_BENS
 
+# Patrimônio é dado sensível: o bem só é ligado ao deputado quando a candidatura foi resolvida com
+# certeza ≥ 0,8 (CPF ou nome único); o desempate só por partido (0,7) não basta (ADR-013).
+CF_MIN_BENS = 0.8
 FONTES_QUE_FILTRAM = ("ceap", "cgu", "tse", "opensanctions")  # só gravam o que é de deputado conhecido
 FONTES_RFB = ("brasilapi", "receita")
 ORDEM = ("camara", "ceap", "cgu", "tse", "opensanctions", "rfb")  # ordem de execução fixa
@@ -134,6 +138,7 @@ class Opcoes:
     reusar_raw: bool = False
     detalhar_deputados: bool = False  # GET /deputados/{id}: cpf e nome civil (só os do escopo)
     incluir_proposicoes: bool = False  # proposicao/autoria (alimenta a R05)
+    incluir_bens_tse: bool = False  # bem_declarado dos candidatos ligados a deputado (ADR-013)
     max_proposicoes: int | None = 300
     siglas_proposicoes: tuple[str, ...] = ("PL", "PEC", "PLP")
     pseudonimizar: bool = False  # HMAC do CPF de terceiros (precisa de RAIO_X_ID_SALT)
@@ -469,8 +474,10 @@ class Pipeline:
         """Uma UF por vez: baixa, normaliza, grava e solta antes de ir para a próxima. No modo
         nacional o pico de memória é o de uma UF, não o das 27 somadas."""
         src = self.registry["tse"]()
+        if self.opcoes.incluir_bens_tse and not callable(getattr(src, "fetch_bens", None)):
+            raise ValueError("--bens-tse: a fonte tse não tem fetch_bens")
         total = {"total": 0, "ligados": 0, "ambiguos": 0, "sem_match": 0}
-        contagem = {"gravadas": 0, "doacoes": 0, "votos": 0}
+        contagem = {"gravadas": 0, "doacoes": 0, "votos": 0, "bens": 0}
         for uf_escopo in self._ufs_do_escopo():
             partes = self._partes_tse(src, uf_escopo)
             for uf, raw in partes:
@@ -479,7 +486,9 @@ class Pipeline:
         self.relatorio["tse"] = {"candidaturas": total,
                                  "candidaturas_gravadas": contagem["gravadas"],
                                  "doacoes": contagem["doacoes"],
-                                 "votos_municipio": contagem["votos"]}
+                                 "votos_municipio": contagem["votos"],
+                                 **({"bens_declarados": contagem["bens"]}
+                                    if self.opcoes.incluir_bens_tse else {})}
 
     def _gravar_uf_tse(self, src: Any, raw: dict, uf: str | None, total: dict[str, int],
                        contagem: dict[str, int]) -> None:
@@ -508,6 +517,31 @@ class Pipeline:
         self._gravar(doa + vot)
         contagem["doacoes"] += len(doa)
         contagem["votos"] += len(vot)
+        if o.incluir_bens_tse:
+            contagem["bens"] += self._gravar_bens(src, uf or raw.get("uf"), ficam, todos_sq)
+
+    def _gravar_bens(self, src: Any, uf: str | None, candidaturas: list[Fact],
+                     todos_sq: list[str]) -> int:
+        """`bem_declarado` (ADR-013) só dos candidatos já ligados a deputado com certeza ≥
+        `CF_MIN_BENS`; carrega `deputado_id` e `deputado_cf` da candidatura. O arquivo do TSE traz
+        todos os cargos: o resto é descartado aqui. Sem UF conhecida não há o que pedir."""
+        if not uf:
+            self.log("    bens: UF desconhecida, nada a buscar")
+            return 0
+        dono = {f.chave: f for f in candidaturas if f.atributos.get("deputado_id")
+                and (f.atributos.get("deputado_cf") or 1.0) >= CF_MIN_BENS}
+        o = self.opcoes
+        bruto = src.fetch_bens(uf, ano=o.ano_eleicao, reusar_raw=o.reusar_raw)
+        bens = []
+        for f in src.normalize({"ano": o.ano_eleicao, "bens": bruto.get("bens", [])}):
+            if (c := dono.get(f.atributos["sq_candidato"])) is not None:
+                extra = {"deputado_id": c.atributos["deputado_id"],
+                         "deputado_cf": c.atributos.get("deputado_cf") or 1.0}
+                bens.append(f.model_copy(update={"atributos": {**f.atributos, **extra}}))
+        self.store.delete_facts("bem_declarado", fonte=FONTE_BENS,
+                                onde={"sq_candidato": todos_sq, "ano": [o.ano_eleicao]})
+        self._gravar(bens)
+        return len(bens)
 
     @staticmethod
     def _votos_por_municipio(src: Any, raw: dict, sqs: set[str], uf: str | None) -> list[Fact]:
@@ -694,6 +728,9 @@ def _parser() -> argparse.ArgumentParser:
                     help="GET /deputados/{id} (cpf, nome civil) só dos deputados do escopo")
     ap.add_argument("--incluir-proposicoes", action="store_true",
                     help="coleta proposicao/autoria (PL, PEC, PLP) dos deputados do escopo")
+    ap.add_argument("--bens-tse", dest="bens_tse", action="store_true",
+                    help="coleta os bens declarados (categoria e valor, sem a descrição livre) dos "
+                         "candidatos de 2022 já ligados a deputado; contexto, nunca regra (ADR-013)")
     ap.add_argument("--max-proposicoes", type=int, default=None,
                     help="teto de proposições (2 chamadas cada); padrão 300; sem teto com --nacional")
     ap.add_argument("--pseudonimizar", action="store_true",
@@ -721,6 +758,7 @@ def opcoes_da_cli(argv: list[str] | None = None) -> tuple[Opcoes, str | None]:
                 janela_inicio=a.janela_inicio, janela_fim=a.janela_fim, max_pep=a.max_pep,
                 reusar_raw=a.reusar_raw, detalhar_deputados=a.detalhar_deputados,
                 incluir_proposicoes=a.incluir_proposicoes, max_proposicoes=max_prop,
+                incluir_bens_tse=a.bens_tse,
                 pseudonimizar=a.pseudonimizar, fixture=a.fixture,
                 legislatura_completa=a.legislatura_completa, fonte_votos=a.fonte_votos,
                 reusar_dumps=a.reusar_dumps, retomar=a.retomar, nacional=a.nacional)

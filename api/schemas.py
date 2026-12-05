@@ -52,6 +52,34 @@ class PerfilDeputado(DeputadoResumo):
     categorias: list[ResumoCategoria] = Field(default_factory=list)
 
 
+class BemDeclarado(BaseModel):
+    """Um bem da declaração do candidato: só a categoria do TSE e o valor declarado. A descrição
+    livre (endereço, placa, conta, nomes) nunca é guardada nem exposta (ADR-013)."""
+
+    ordem: int | None
+    tipo: str | None  # categoria do bem, no texto do TSE (ex.: "Casa")
+    valor: float | None  # em reais, como declarado; None = o TSE não informou
+
+
+class DeclaracaoBens(BaseModel):
+    """Bens que o deputado declarou ao se candidatar em um ano. Contexto, não achado: não há regra,
+    soma, comparação entre anos nem finding sobre patrimônio."""
+
+    ano: int
+    sq_candidato: str  # número sequencial do TSE (público): serve para achar a declaração na fonte
+    itens: list[BemDeclarado]
+    cf: float = Field(ge=0, le=1)  # certeza de que o candidato é este deputado
+    nivel: Nivel
+    url_fonte: str | None  # arquivo oficial de onde veio
+    url_consulta: str  # onde ver a declaração original (DivulgaCandContas, TSE)
+
+
+class BensDeclaradosResposta(BaseModel):
+    deputado_id: str
+    declaracoes: list[DeclaracaoBens]  # mais recente primeiro; vazia se não há dado
+    aviso: str
+
+
 class OcultoResumo(BaseModel):
     """O que o limite de nós cortou do grafo, agrupado por tipo de nó e relação."""
 

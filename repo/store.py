@@ -425,6 +425,14 @@ class Store:
             "ORDER BY chave", [str(deputado_id)]).fetchall()
         return [self._fato(r) for r in rows]
 
+    def bens_do_deputado(self, deputado_id: str) -> list[Fact]:
+        """Fatos `bem_declarado` ligados a um deputado (ADR-013), por ano e ordem do TSE."""
+        rows = self.con.execute(
+            "SELECT tipo, chave, atributos, fonte, id_oficial, url, coletado_em FROM fact "
+            "WHERE tipo = 'bem_declarado' AND json_extract_string(atributos, '$.deputado_id') = ? "
+            "ORDER BY chave", [str(deputado_id)]).fetchall()
+        return [self._fato(r) for r in rows]
+
     def fatos_leves(self, pares: Collection[tuple[str, str]], lote: int = 500) -> list[Fact]:
         """Fatos cujo par (tipo, id_oficial) está em `pares`, SEM `atributos`: só o que a proveniência
         das evidências usa (`fonte`, `coletado_em`). Todos os fatos que repetem o par voltam, como em

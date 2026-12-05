@@ -24,8 +24,10 @@ from repo.store import Store
 # Fatos que a API lê por deputado (ficha, votos, afinidade) ou que dão nome a nó: ficam por inteiro.
 # Os demais (despesa_ceap, votos_municipio, doacao, emenda, empresa, socio, pep, ...) só ficam se algum
 # finding os cita como evidência; o grafo já foi materializado antes do corte, então o nome de empresa
-# ou município do nó vem de `graph_node`, não dos fatos.
-TIPOS_INTEGRAIS = ("deputado", "votacao", "voto", "proposicao", "autoria", "candidatura", "sancao")
+# ou município do nó vem de `graph_node`, não dos fatos. `bem_declarado` (ADR-013, só categoria e valor,
+# só de deputado) é lido por `/deputados/{id}/bens`.
+TIPOS_INTEGRAIS = ("deputado", "votacao", "voto", "proposicao", "autoria", "candidatura", "sancao",
+                   "bem_declarado")
 
 
 class PublicacaoErro(RuntimeError):
