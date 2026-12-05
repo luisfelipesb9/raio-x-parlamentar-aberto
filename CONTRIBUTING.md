@@ -61,7 +61,7 @@ Mudou algo em `contracts/`? Escreva um ADR novo em `docs/adr/` (numeração sequ
 `contracts/models.py`. Exemplo: [ADR-007](docs/adr/ADR-007-contrato-v0-2-0.md).
 
 ## Convenções
-- Python 3.11+ suportado, 3.12 recomendado, `ruff` e `pytest`. No site, em `web/`: `pnpm lint`, `pnpm test`, `pnpm build` e `pnpm e2e` (Chromium, Firefox e WebKit; instale com `pnpm exec playwright install firefox webkit`, ou rode `pnpm e2e --project=desktop --project=mobile-375` para só o Chromium).
+- Python 3.11+ suportado, 3.12 recomendado, `ruff` e `pytest`. No site, em `web/`: `pnpm lint`, `pnpm test`, `pnpm build` e `pnpm e2e` (Chromium e WebKit; instale com `pnpm exec playwright install webkit`, ou rode `pnpm e2e --project=desktop --project=mobile-375` para só o Chromium). O Firefox é opcional (`E2E_FIREFOX=1 pnpm e2e --project=firefox`) e ainda não foi verificado.
 - Commits no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/), por exemplo `feat(engine): nova regra R10`.
 - Branches com o prefixo do autor, por exemplo `nome/assunto`. Uma tarefa por pull request, com o checklist do modelo preenchido.
 
