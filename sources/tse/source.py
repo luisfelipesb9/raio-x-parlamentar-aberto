@@ -5,6 +5,9 @@ Três zips por eleição, cada um com um CSV por UF (latin-1, ';', tudo entre as
 - prestacao_contas/prestacao_de_contas_eleitorais_candidatos_2022.zip (~500 MB) → `doacao`
 - votacao_candidato_munzona/votacao_candidato_munzona_2022.zip (~590 MB; MG sozinho = 1 GB de CSV)
   → `votos_municipio`
+- bem_candidato/bem_candidato_2022.zip (~3 MB; um CSV por UF, de todos os cargos) → `bem_declarado`
+  (ADR-013; contexto, nunca regra). A descrição livre do bem (endereço, placa, conta, nome de
+  terceiro) NÃO é lida: só categoria do TSE e valor.
 Os zips grandes NÃO são baixados inteiros: o servidor aceita HTTP Range, então só o diretório
 central do zip e o membro da UF pedida (receitas MG ≈ 2 MB; votação MG ≈ 70 MB comprimidos) são
 transferidos, em streaming. Só linhas de Deputado Federal são mantidas e os votos por zona são
@@ -40,6 +43,7 @@ URL_IBGE = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios"
 FONTE_CANDIDATURA = "tse_consulta_cand"
 FONTE_DOACAO = "tse_prestacao_contas"
 FONTE_VOTOS = "tse_votacao_munzona"
+FONTE_BENS = "tse_bem_candidato"
 
 # conjunto → (url do zip, nome do membro por UF, colunas que o normalize usa)
 _CONJUNTOS: dict[str, tuple[str, str, tuple[str, ...]]] = {
@@ -58,6 +62,12 @@ _CONJUNTOS: dict[str, tuple[str, str, tuple[str, ...]]] = {
         ("ANO_ELEICAO", "SG_UF", "CD_MUNICIPIO", "NM_MUNICIPIO", "DS_CARGO", "SQ_CANDIDATO",
          "QT_VOTOS_NOMINAIS_VALIDOS")),
 }
+# Bens declarados: o arquivo não tem DS_CARGO (traz todos os cargos), então fica fora de _CONJUNTOS e
+# quem filtra pelos candidatos da base é o pipeline. Não há coluna de descrição aqui de propósito
+# (DS_BEM_CANDIDATO, texto livre, pode ter endereço, placa, conta e nome de terceiros: ADR-013).
+_BENS = (f"{CDN}/bem_candidato/bem_candidato_{{ano}}.zip", "bem_candidato_{ano}_{uf}.csv",
+         ("ANO_ELEICAO", "SG_UF", "SQ_CANDIDATO", "NR_ORDEM_BEM_CANDIDATO",
+          "CD_TIPO_BEM_CANDIDATO", "DS_TIPO_BEM_CANDIDATO", "VR_BEM_CANDIDATO"))
 _CARGO = "deputado federal"
 _CHUNK = 1 << 20  # cada GET com Range traz até 1 MiB
 
@@ -177,7 +187,7 @@ class _RangeFile(io.RawIOBase):
 
 class TseSource(Source):
     nome = "tse"
-    fontes_fato = (FONTE_CANDIDATURA, FONTE_DOACAO, FONTE_VOTOS)
+    fontes_fato = (FONTE_CANDIDATURA, FONTE_DOACAO, FONTE_VOTOS, FONTE_BENS)
 
     def __init__(self, client: httpx.Client | None = None):
         self.client = client or httpx.Client(timeout=120, follow_redirects=True)
@@ -198,6 +208,13 @@ class TseSource(Source):
     @staticmethod
     def _linhas(z: zipfile.ZipFile, membro: str, colunas: tuple[str, ...]) -> Iterator[dict]:
         """Linhas de Deputado Federal do CSV, em streaming, só com as colunas pedidas."""
+        return TseSource._csv(z, membro, colunas, so_deputado_federal=True)
+
+    @staticmethod
+    def _csv(z: zipfile.ZipFile, membro: str, colunas: tuple[str, ...],
+             so_deputado_federal: bool) -> Iterator[dict]:
+        """Linhas do CSV (latin-1, ';') em streaming, só com as colunas pedidas. A coluna que não
+        está no cabeçalho é erro; as demais colunas do arquivo nunca saem daqui."""
         with z.open(membro) as bruto, io.TextIOWrapper(bruto, encoding="latin-1",
                                                        newline="") as f:
             leitor = csv.reader(f, delimiter=";")
@@ -206,9 +223,11 @@ class TseSource(Source):
             if faltam:
                 raise ValueError(f"{membro}: colunas ausentes no cabeçalho: {faltam}")
             idx = {c: cab.index(c) for c in colunas}
-            ultimo, i_cargo = max(idx.values()), idx["DS_CARGO"]
+            ultimo = max(idx.values())
+            i_cargo = idx.get("DS_CARGO", -1)
             for linha in leitor:
-                if len(linha) > ultimo and _eh_deputado_federal(linha[i_cargo]):
+                if len(linha) > ultimo and (not so_deputado_federal
+                                            or _eh_deputado_federal(linha[i_cargo])):
                     yield {c: linha[i] for c, i in idx.items()}
 
     def _municipios_ibge(self) -> list[dict]:
@@ -306,6 +325,39 @@ class TseSource(Source):
                 yield parte
                 del parte  # solta a UF antes de ler a próxima (o chamador também deve soltar)
 
+    def _bens_em_disco(self, uf: str, ano: int) -> dict | None:
+        """O bruto de bens já gravado desta UF, ou None se ausente, ilegível ou de outro ano/UF."""
+        try:
+            parte = json.loads(self.raw_path(f"tse_bens_{ano}_{uf}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        ok = (isinstance(parte, dict) and parte.get("ano") == ano and parte.get("uf") == uf
+              and isinstance(parte.get("bens"), list))
+        return parte if ok else None
+
+    def fetch_bens(self, uf: str, ano: int = 2022, reusar_raw: bool = False) -> dict:
+        """Bens declarados dos candidatos de UMA UF (todos os cargos; o arquivo não traz o cargo).
+
+        Lê só o membro `bem_candidato_{ano}_{UF}.csv` do zip por HTTP Range e guarda, por linha,
+        apenas a categoria do bem (código e descrição do TSE), o valor e a chave do candidato; a
+        descrição livre do bem não é lida (ADR-013). Grava `data/raw/tse/tse_bens_{ano}_{UF}.json`
+        e devolve {"ano", "uf", "bens"}. Com `reusar_raw`, o bruto da UF já gravado é devolvido
+        sem rede. Quem restringe aos candidatos da base é o pipeline."""
+        if not re.fullmatch(r"[A-Za-z]{2}", uf or ""):
+            raise ValueError(f"uf inválida: {uf!r} (esperado sigla de 2 letras, ex.: 'MG')")
+        uf = uf.upper()
+        if reusar_raw and (parte := self._bens_em_disco(uf, ano)) is not None:
+            return parte
+        url, modelo, colunas = _BENS
+        membro = modelo.format(ano=ano, uf=uf)
+        with self._abrir_zip(url.format(ano=ano)) as z:
+            if membro not in z.namelist():
+                raise ValueError(f"zip do TSE sem o arquivo {membro}")
+            parte = {"ano": ano, "uf": uf,
+                     "bens": list(self._csv(z, membro, colunas, so_deputado_federal=False))}
+        self.save_raw(f"tse_bens_{ano}_{uf}.json", parte)
+        return parte
+
     def fetch(self, uf: str | None = None, ano: int = 2022,
               conjuntos: tuple[str, ...] = ("candidatos", "receitas", "votacao"),
               reusar_raw: bool = False) -> dict:
@@ -352,7 +404,8 @@ class TseSource(Source):
         ano = _ano(raw.get("ano"), 2022)
         return [*self._candidaturas(raw.get("candidatos", []), ano),
                 *self._doacoes(raw.get("receitas", []), ano),
-                *self._votos(raw.get("votacao", []), raw.get("municipios_ibge") or [], ano)]
+                *self._votos(raw.get("votacao", []), raw.get("municipios_ibge") or [], ano),
+                *self._bens(raw.get("bens", []), ano)]
 
     @staticmethod
     def _candidaturas(linhas: list[dict], ano: int) -> list[Fact]:
@@ -447,4 +500,32 @@ class TseSource(Source):
                            "uf": v["uf"], "votos": v["votos"],
                            "votos_validos_municipio": total[cd],
                            "municipio_tse": cd, "municipio_nome": v["nome"]}))
+        return facts
+
+    @staticmethod
+    def _bens(linhas: list[dict], ano: int) -> list[Fact]:
+        """Um `bem_declarado` por linha, SEM filtrar candidato (o arquivo é de todos os cargos).
+        Só categoria do TSE e valor: a descrição livre nunca entra (ADR-013). Valor ausente,
+        ilegível ou negativo vira None e o bem continua. `chave` = `{ano}:{sq}:{ordem}`; ordem
+        repetida ganha `#2`, `#3`; sem ordem válida, `sem-ordem`."""
+        facts, vistas = [], Counter()
+        for r in linhas:
+            sq = str(r.get("SQ_CANDIDATO") or "").strip()
+            if not sq:
+                continue
+            a = _ano(r.get("ANO_ELEICAO"), ano)
+            ordem = _inteiro(r.get("NR_ORDEM_BEM_CANDIDATO"))
+            sufixo = str(ordem) if ordem is not None else "sem-ordem"
+            chave = f"{a}:{sq}:{sufixo}"
+            vistas[chave] += 1
+            valor = _valor(r.get("VR_BEM_CANDIDATO"))
+            facts.append(Fact(
+                tipo="bem_declarado", chave=chave if vistas[chave] == 1 else f"{chave}#{vistas[chave]}",
+                fonte=FONTE_BENS, id_oficial=f"{sq}:{sufixo}", url=_BENS[0].format(ano=a),
+                atributos={
+                    "ano": a, "sq_candidato": sq, "ordem": ordem,
+                    "tipo_bem_codigo": _inteiro(r.get("CD_TIPO_BEM_CANDIDATO")),
+                    "tipo_bem": _limpo(r.get("DS_TIPO_BEM_CANDIDATO")),
+                    "valor": valor if valor is not None and valor >= 0 else None,
+                }))
         return facts
