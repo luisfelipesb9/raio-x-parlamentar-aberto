@@ -14,28 +14,53 @@ export function formataData(iso: string | null | undefined): string {
 
 type FonteComColeta = { fonte: string; coletado_em_max: string | null };
 
-/** Última coleta de cada fonte (`coletado_em_max`) resumida para o leitor: a mais recente da base e a fonte
- * atualizada há mais tempo. Datas ausentes ou inválidas ficam de fora (nada de data inventada); `null` se nenhuma vale. */
-export function resumoColeta(fontes: ReadonlyArray<FonteComColeta>): { maisRecente: string; maisAntiga: { fonte: string; data: string } } | null {
-  const validas = fontes
-    .filter((f): f is FonteComColeta & { coletado_em_max: string } => !!f.coletado_em_max && !Number.isNaN(new Date(f.coletado_em_max).getTime()))
-    .map((f) => ({ fonte: f.fonte, data: f.coletado_em_max, t: new Date(f.coletado_em_max).getTime() }));
-  if (validas.length === 0) return null;
-  const recente = validas.reduce((a, b) => (b.t > a.t ? b : a));
-  const antiga = validas.reduce((a, b) => (b.t < a.t ? b : a));
-  return { maisRecente: recente.data, maisAntiga: { fonte: antiga.fonte, data: antiga.data } };
+export type ResumoColeta = {
+  /** Dia (dd/mm/aaaa, Brasília) da última coleta mais antiga entre as fontes com data; `null` se nenhuma tem data. */
+  maisAntiga: string | null;
+  /** Dia da última coleta mais recente entre as fontes com data. */
+  maisRecente: string | null;
+  /** Quantas fontes tiveram a última coleta no dia `maisAntiga`. */
+  naMaisAntiga: number;
+  /** Fontes com data válida. */
+  comData: number;
+  /** Rótulos das fontes sem data de coleta (ausente ou inválida): aparecem ao leitor, nunca somem em silêncio. */
+  semData: string[];
+};
+
+/** Última coleta de cada fonte (`coletado_em_max`) resumida para o leitor. A base é tão velha quanto a fonte
+ * atualizada há mais tempo, então a data que importa é a MAIS ANTIGA; a mais recente fecha o intervalo. */
+export function resumoColeta(fontes: ReadonlyArray<FonteComColeta>): ResumoColeta {
+  const semData: string[] = [];
+  const dias: { dia: string; t: number }[] = [];
+  for (const f of fontes) {
+    const t = f.coletado_em_max ? new Date(f.coletado_em_max).getTime() : Number.NaN;
+    if (Number.isNaN(t)) semData.push(rotuloFonte(f.fonte));
+    else dias.push({ dia: formataData(f.coletado_em_max), t });
+  }
+  if (dias.length === 0) return { maisAntiga: null, maisRecente: null, naMaisAntiga: 0, comData: 0, semData };
+  const antiga = dias.reduce((a, b) => (b.t < a.t ? b : a)).dia;
+  const recente = dias.reduce((a, b) => (b.t > a.t ? b : a)).dia;
+  return { maisAntiga: antiga, maisRecente: recente, naMaisAntiga: dias.filter((d) => d.dia === antiga).length, comData: dias.length, semData };
 }
 
-/** Frase em linguagem simples para o topo de "Fontes e método": "Última coleta dos dados: 30/11/2026." e, se
- * alguma fonte foi coletada pela última vez em outro dia, qual delas está há mais tempo sem atualizar. */
-export function textoUltimaColeta(fontes: ReadonlyArray<FonteComColeta>): string {
+/** Frase em linguagem simples para o topo de "Fontes e método": o intervalo das últimas coletas ("Dados coletados entre
+ * 27/11/2026 e 30/11/2026."), quantas fontes estão na data mais antiga e quais fontes não têm data de coleta. */
+export function textoColeta(fontes: ReadonlyArray<FonteComColeta>): string {
   const r = resumoColeta(fontes);
-  if (!r) return "A data da última coleta não foi informada pela base.";
-  const recente = formataData(r.maisRecente);
-  const antiga = formataData(r.maisAntiga.data);
-  const base = `Última coleta dos dados: ${recente}.`;
-  if (antiga === recente) return base;
-  return `${base} A fonte atualizada há mais tempo é ${rotuloFonte(r.maisAntiga.fonte)}, coletada pela última vez em ${antiga}.`;
+  const total = r.comData + r.semData.length;
+  const partes: string[] = [];
+  if (r.maisAntiga === null || r.maisRecente === null) {
+    partes.push("A base não informou a data de coleta de nenhuma fonte.");
+  } else if (r.maisAntiga === r.maisRecente) {
+    partes.push(`Dados coletados em ${r.maisAntiga}.`);
+  } else {
+    partes.push(`Dados coletados entre ${r.maisAntiga} e ${r.maisRecente}.`);
+    partes.push(`A coleta mais antiga é de ${r.maisAntiga} (${r.naMaisAntiga} de ${total} ${total === 1 ? "fonte" : "fontes"}).`);
+  }
+  if (r.semData.length > 0 && r.maisAntiga !== null) {
+    partes.push(`Sem data de coleta: ${r.semData.join("; ")}.`);
+  }
+  return partes.join(" ");
 }
 
 /** "em 23/11/2026" (um só dia) ou "de 20/11/2026 a 23/11/2026". */

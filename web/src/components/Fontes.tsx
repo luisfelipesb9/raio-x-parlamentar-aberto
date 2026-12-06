@@ -14,7 +14,7 @@ import {
   R01_LIMIAR,
   R01_VOTOS_PARA_SEM_PENALIDADE,
   rotuloFonte,
-  textoUltimaColeta,
+  textoColeta,
 } from "@/lib/verificacao";
 import { AvisoNaoAcusacao } from "./Aviso";
 import { Carregando, ErroApi } from "./Estados";
@@ -69,7 +69,7 @@ function Cobertura({ c }: { c: CoberturaResposta }) {
         <strong>{fmtInt.format(c.n_findings)}</strong> {c.n_findings === 1 ? "alerta" : "alertas"} gerados pelo sistema. Não é a Câmara inteira:
         um deputado fora da base não aparece em nenhuma tela.
       </p>
-      <p className="ultima-coleta">{textoUltimaColeta(c.fontes)}</p>
+      <p className="data-coleta">{textoColeta(c.fontes)}</p>
       <ResumoJanela janela={c.janela_votos} />
 
       <table className="tabela-fontes">
