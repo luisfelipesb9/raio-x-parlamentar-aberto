@@ -201,3 +201,14 @@ def test_relatorio_do_provedor_conta_pedidos_zips_e_competencia(tmp_path):
     assert res.relatorio["cnpjs_pedidos"] == 3
     assert res.relatorio["zips_lidos"] == 8  # 2+2+2 partições + Qualificacoes + Municipios
     assert res.relatorio["reusado_do_disco"] is False
+
+
+def test_competencias_completas_no_disco_ignora_pasta_incompleta_ou_com_outro_nome(tmp_path):
+    _pasta(tmp_path)
+    incompleta = tmp_path / "zips" / "2026-12"
+    incompleta.mkdir()
+    (incompleta / "Qualificacoes.zip").write_bytes(b"")  # zip vazio/inválido
+    (tmp_path / "zips" / "lixo").mkdir()
+    assert _prov(tmp_path).competencias_completas_no_disco() == [COMPETENCIA]
+    from sources.rfb.receita_mensal import ProvedorReceitaMensal
+    assert ProvedorReceitaMensal(tmp_path / "nao-existe", baixar=False).competencias_completas_no_disco() == []

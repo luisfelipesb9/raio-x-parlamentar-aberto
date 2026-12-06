@@ -428,6 +428,15 @@ class ProvedorReceitaMensal:
         pasta = self._pasta_zips(competencia)
         return all((pasta / n).is_file() and zipfile.is_zipfile(pasta / n) for n in self._nomes_zip())
 
+    def competencias_completas_no_disco(self) -> list[str]:
+        """Competências (AAAA-MM, em ordem crescente) com todos os zips íntegros em `diretorio`. API pública
+        usada pelo workflow `atualiza-dados` para saber o que guardar no cache; sem rede."""
+        if not self.diretorio.is_dir():
+            return []
+        return sorted(d.name for d in self.diretorio.iterdir()
+                      if d.is_dir() and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", d.name)
+                      and self._completa_no_disco(d.name))
+
     def _responde(self, competencia: str) -> bool:
         """A competência existe no servidor? Pede o primeiro byte de Qualificacoes.zip."""
         try:
