@@ -5,6 +5,7 @@
 # Por padrão só AVISA (job verde, aviso amarelo e tabela no resumo): enquanto a atualização
 # automática (atualiza-dados.yml) não estiver ligada e validada, a base fica velha por definição e
 # um job vermelho todo dia seria só ruído. Com a variável FRESCOR_FALHAR = 'true' o job reprova.
+# Configuração errada (URL que não é https, limite `nan` ou <= 0) reprova SEMPRE (saída 2 do script).
 # Runbook: docs/operacao-atualizacao.md.
 name: frescor-dados
 
@@ -22,7 +23,7 @@ concurrency:
 
 jobs:
   frescor:
-    if: github.repository == 'luisfelipesb9/raio-x-parlamentar-aberto'
+    if: github.repository == 'luisfelipesb9/raio-x-parlamentar-aberto' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -45,5 +46,5 @@ jobs:
           args=(--url "$FRESCOR_URL" --max-dias "$FRESCOR_MAX_DIAS" --anotar-github)
           set -f  # sem expansão de curinga nos limites
           for l in $FRESCOR_LIMITES; do args+=(--limite "$l"); done
-          [ "$FRESCOR_FALHAR" = "true" ] || args+=(--so-avisar)
+          [ "${FRESCOR_FALHAR,,}" = "true" ] || args+=(--so-avisar)
           python -m scripts.checa_frescor "${args[@]}"
