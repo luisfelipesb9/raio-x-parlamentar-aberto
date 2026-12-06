@@ -1,5 +1,5 @@
 # ADR-014 — Presença em eventos e frentes parlamentares (arquivos em lote da Câmara)
-Status: Proposto · 2026-12-05
+Status: Aceito · 2026-12-05 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 A issue #24 pede dois fatos novos, `presenca` e `frente`, e uma proposta (só proposta) de regra de assiduidade. A Câmara publica os dados em

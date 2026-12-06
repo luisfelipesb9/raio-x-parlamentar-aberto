@@ -1,5 +1,5 @@
 # ADR-009 — A API lê o manifesto do bruto (exceção a "a API só lê o banco")
-Status: Proposto · 2026-11-26
+Status: Aceito · 2026-11-26 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 `docs/mapa-do-repositorio.md` diz que `api/` e `web/` só leem o banco. Mas `Evidence.sha256_bruto` (contrato v0.2.0, ADR-007) vem do

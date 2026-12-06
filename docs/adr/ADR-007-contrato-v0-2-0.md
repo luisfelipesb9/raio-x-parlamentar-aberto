@@ -1,5 +1,5 @@
 # ADR-007 — Contrato v0.2.0: transparência do corte, diagnóstico, proveniência e cobertura
-Status: Proposto · 2026-11-26
+Status: Aceito · 2026-11-26 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 Quatro lacunas do contrato 0.1.0 aparecem para quem lê a ficha, o grafo e o `/perguntar`:

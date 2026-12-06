@@ -1,5 +1,5 @@
 # ADR-002 — Fontes de dados e chaves de ligação
-Status: Proposto · 2026-11-22
+Status: Aceito · 2026-11-22 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 Os dados vêm de seis órgãos sem chave comum. O deputado é identificado pelo `id` da Câmara; o TSE usa

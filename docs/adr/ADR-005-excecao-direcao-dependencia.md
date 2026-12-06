@@ -1,5 +1,5 @@
 # ADR-005 — Exceção à regra de direção de dependência
-Status: Proposto · 2026-11-22
+Status: Aceito · 2026-11-22 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 `docs/mapa-do-repositorio.md` define `sources → ingest → repo → engine → graph → api → web`. No código há duas importações que parecem

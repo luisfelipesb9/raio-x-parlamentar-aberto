@@ -1,5 +1,5 @@
 # ADR-013 — Bens declarados dos candidatos (TSE): fato `bem_declarado`, só como contexto
-Status: Proposto · 2026-12-05
+Status: Aceito · 2026-12-05 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 A issue #23 pede o patrimônio que o deputado declarou ao se candidatar, como contexto na ficha. O TSE publica o conjunto "Bens de
