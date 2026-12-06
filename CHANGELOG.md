@@ -19,12 +19,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
   [proposta](docs/regras/proposta-assiduidade.md), sem regra nem achado.
 - Atualização agendada (issue #16, [runbook](docs/operacao-atualizacao.md)): workflow `atualiza-dados` (coleta nacional semanal, Receita só no cron mensal e
   reaproveitada do cache, motor, base enxuta, `verifica-nacional`, `verifica-publico-nacional`, `deploy-check-nacional`; deploy de preview da API atrás de
-  `PUBLICAR_API` e aprovação). Entra desligado (`ATUALIZACAO_AGENDADA`) e ainda não foi executado.
+  `PUBLICAR_API` e aprovação). Confere o sal pela impressão digital (`scripts/impressao_sal.py`, variável `RAIO_X_ID_SALT_FP`) e não publica Receita com
+  mais de 2 meses. Entra desligado (`ATUALIZACAO_AGENDADA`) e ainda não foi executado.
 - Checagem diária de frescor: `scripts/checa_frescor.py` e o workflow `frescor-dados` leem `/cobertura` da produção e avisam a fonte com a última coleta
-  mais velha que 7 dias (só aviso por padrão; `FRESCOR_FALHAR` reprova).
+  mais velha que 7 dias (só aviso por padrão; `FRESCOR_FALHAR` reprova; configuração errada reprova sempre).
+- `ProvedorReceitaMensal.competencias_completas_no_disco()`: competências com todos os zips íntegros (usado pelo workflow).
 ### Alterado
-- "Fontes e método" diz a data da última coleta em linguagem simples ("Última coleta dos dados: DD/MM/AAAA") e qual fonte está há mais tempo sem
-  atualizar; a coluna "Coletado até" passa a "Última coleta desta fonte".
+- "Fontes e método" diz em linguagem simples o intervalo das últimas coletas ("Dados coletados entre DD/MM/AAAA e DD/MM/AAAA"), quantas fontes estão
+  na data mais antiga e quais não têm data de coleta; a coluna "Coletado até" passa a "Última coleta desta fonte".
 - A API, quando o banco foi gerado por `make publicar`, deixa de carregar todos os fatos na partida: lê o grafo materializado e consulta
   o DuckDB por deputado. Com o banco de trabalho completo (`make dev`) continua no caminho antigo. As respostas não mudam.
 

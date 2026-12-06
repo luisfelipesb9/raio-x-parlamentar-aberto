@@ -72,7 +72,8 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 9. **Atualização automática (issue #16), parcial:** `.github/workflows/atualiza-dados.yml` faz a rodada do item 8 no GitHub Actions (semanal; a Receita
    só é baixada no cron mensal e fica no cache) e, atrás de um segundo interruptor e de aprovação, um deploy de **preview** da API. Entra **desligado**
    (variáveis `ATUALIZACAO_AGENDADA` e `PUBLICAR_API`) e **nunca foi executado**. `.github/workflows/frescor-dados.yml` roda todo dia desde o merge:
-   lê `/cobertura` da produção (`scripts/checa_frescor.py`) e só avisa se alguma fonte passou de 7 dias. A página "Fontes e método" diz a data da última coleta.
+   lê `/cobertura` da produção (`scripts/checa_frescor.py`) e só avisa se alguma fonte passou de 7 dias. A página "Fontes e método" mostra o intervalo
+   das últimas coletas e a fonte mais antiga. O sal é conferido por impressão digital (variável `RAIO_X_ID_SALT_FP`, `scripts/impressao_sal.py`).
    Falta: criar os ambientes `coleta`/`producao` e os segredos, rodar em simulação e depois de verdade, decidir o escopo (ano corrente) e a promoção
    para produção. Runbook, segredos e o que não foi validado: [`operacao-atualizacao.md`](operacao-atualizacao.md).
 
