@@ -11,9 +11,55 @@ import {
   R01_FATOR_POUCOS_VOTOS,
   R01_LIMIAR,
   R01_VOTOS_PARA_SEM_PENALIDADE,
+  resumoColeta,
   rotuloFonte,
   rotuloMetrica,
+  textoColeta,
 } from "./verificacao";
+
+describe("resumoColeta e textoColeta", () => {
+  // como a produção em 06/12/2026: 9 fontes com a última coleta em 27/11 e só a Receita em 30/11
+  const producao = [
+    ...["camara_api_v2", "camara_ceap", "cgu_ceis", "cgu_cnep", "cgu_emendas", "opensanctions_br_pep", "tse_consulta_cand", "tse_prestacao_contas", "tse_votacao_munzona"].map(
+      (fonte) => ({ fonte, coletado_em_max: "2026-11-27T19:59:20.543907Z" }),
+    ),
+    { fonte: "receita_dados_abertos_cnpj", coletado_em_max: "2026-11-30T14:09:57.773465Z" },
+  ];
+
+  it("a data que importa é a mais antiga: intervalo e quantas fontes estão nela", () => {
+    expect(resumoColeta(producao)).toEqual({ maisAntiga: "27/11/2026", maisRecente: "30/11/2026", naMaisAntiga: 9, comData: 10, semData: [] });
+    expect(textoColeta(producao)).toBe("Dados coletados entre 27/11/2026 e 30/11/2026. A coleta mais antiga é de 27/11/2026 (9 de 10 fontes).");
+  });
+
+  it("fonte sem data (ausente ou inválida) aparece como 'sem data de coleta' e conta no total", () => {
+    const fontes = [
+      { fonte: "camara_api_v2", coletado_em_max: "2026-11-27T19:59:20Z" },
+      { fonte: "receita_dados_abertos_cnpj", coletado_em_max: "2026-11-30T14:09:57Z" },
+      { fonte: "camara_ceap", coletado_em_max: null },
+      { fonte: "cgu_ceis", coletado_em_max: "ontem" },
+    ];
+    expect(resumoColeta(fontes).semData).toEqual(["Câmara dos Deputados: cota parlamentar (CEAP)", "CGU: empresas sancionadas (CEIS/CNEP)"]);
+    expect(textoColeta(fontes)).toBe(
+      "Dados coletados entre 27/11/2026 e 30/11/2026. A coleta mais antiga é de 27/11/2026 (1 de 4 fontes). " +
+        "Sem data de coleta: Câmara dos Deputados: cota parlamentar (CEAP); CGU: empresas sancionadas (CEIS/CNEP).",
+    );
+  });
+
+  it("todas no mesmo dia (horário de Brasília): uma data só", () => {
+    const mesmoDia = [
+      { fonte: "camara_api_v2", coletado_em_max: "2026-11-27T18:00:00Z" },
+      { fonte: "camara_ceap", coletado_em_max: "2026-11-28T02:00:00Z" }, // 27/11 23h em Brasília
+    ];
+    expect(textoColeta(mesmoDia)).toBe("Dados coletados em 27/11/2026.");
+    expect(textoColeta([...mesmoDia, { fonte: "x_y", coletado_em_max: null }])).toBe("Dados coletados em 27/11/2026. Sem data de coleta: x y.");
+  });
+
+  it("sem nenhuma data válida não inventa data", () => {
+    expect(resumoColeta([{ fonte: "x", coletado_em_max: null }])).toEqual({ maisAntiga: null, maisRecente: null, naMaisAntiga: 0, comData: 0, semData: ["x"] });
+    expect(textoColeta([])).toBe("A base não informou a data de coleta de nenhuma fonte.");
+    expect(textoColeta([{ fonte: "x", coletado_em_max: "xx" }])).toBe("A base não informou a data de coleta de nenhuma fonte.");
+  });
+});
 
 describe("formataData", () => {
   it("data pura (AAAA-MM-DD) não muda de dia por fuso", () => {

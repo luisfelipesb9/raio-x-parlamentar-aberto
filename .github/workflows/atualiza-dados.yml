@@ -1,0 +1,559 @@
+# Atualização agendada da base nacional (issue #16). Runbook: docs/operacao-atualizacao.md.
+#
+# DESLIGADO POR PADRÃO. Ao entrar na main, o agendamento dispara, mas o job `decide` sai como
+# "skipped" (nada é coletado) enquanto a variável de repositório ATUALIZACAO_AGENDADA não for 'true'.
+# A execução manual (workflow_dispatch, só da main) sempre roda: é assim que o mantenedor valida o caminho.
+# A publicação na Vercel tem um segundo interruptor (PUBLICAR_API) e aprovação no ambiente
+# `producao`, e só faz um deploy de PREVIEW: promover para produção continua manual.
+#
+# ESTE WORKFLOW NUNCA FOI EXECUTADO (nem manualmente) quando foi escrito: leia a seção
+# "O que não foi validado" do runbook antes de ligá-lo.
+#
+# Comparações: nas expressões do Actions (`if:`) a comparação de texto ignora maiúsculas ('TRUE' == 'true');
+# no shell, toda variável de interruptor é normalizada para minúsculas antes de comparar.
+name: atualiza-dados
+
+on:
+  schedule:
+    # Semanal: domingo 06:00 UTC (03:00 de Brasília), baixa carga nas fontes. Usa a Receita do cache.
+    # Se o domingo cair no dia 15, a semanal não roda (o cron mensal do mesmo dia faz a rodada completa).
+    - cron: "0 6 * * 0"
+    # Mensal: dia 15, 06:00 UTC. É a única execução agendada que baixa a Receita (~7,2 GB, competência nova).
+    - cron: "0 6 15 * *"
+  workflow_dispatch:
+    inputs:
+      receita:
+        description: "Receita: cache (zips do cache, sem rede), baixar (competência mais recente, ~7,2 GB) ou pular (sem Receita; nunca publica)"
+        type: choice
+        options: [cache, baixar, pular]
+        default: cache
+      simular:
+        description: "Só simular: confere segredos, a impressão do sal e o disco e mostra os comandos (make -n), sem coletar nada"
+        type: boolean
+        default: false
+      guardar_artefato:
+        description: "Guardar a base pública enxuta como artefato (3 dias; baixável por qualquer pessoa logada no GitHub)"
+        type: boolean
+        default: false
+      anos_ceap:
+        description: "Anos da CEAP (ex.: 2023,2024,2025). Vazio: variável ANOS_CEAP ou 2023,2024,2025"
+        type: string
+        default: ""
+      janela_inicio:
+        description: "Início da janela de votos (AAAA-MM-DD). Vazio: variável JANELA_INICIO ou 2025-01-01"
+        type: string
+        default: ""
+      janela_fim:
+        description: "Fim da janela de votos (AAAA-MM-DD). Vazio: variável JANELA_FIM ou 2025-12-31"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # explícito: assim o GitHub roda com -eo pipefail (o `| sed` não esconde a falha)
+
+env:
+  # Logs de repositório público são públicos. A saída do pipeline passa por esta máscara, que troca
+  # sequências com formato de CPF (11 dígitos, com ou sem pontuação) por <11-digitos>. É uma REDE DE
+  # SEGURANÇA, não garantia: não pega CPF escrito de outro jeito nem nomes. Esconde também números
+  # inocentes de 11 dígitos; é de propósito.
+  MASCARA_CPF: 's/[0-9]{3}[.]?[0-9]{3}[.]?[0-9]{3}-?[0-9]{2}/<11-digitos>/g'
+  DESTINO_NACIONAL: data/nacional/raio_x_publico.duckdb
+  RECEITA_DIR: data/receita
+  # Receita mais velha que isto (em meses, contra o mês da rodada) não é publicada.
+  RECEITA_MAX_MESES: "2"
+
+jobs:
+  # Decide SE e COMO rodar. Sem segredo e sem ambiente: barato, e é aqui que o agendamento vira no-op.
+  decide:
+    if: >-
+      github.repository == 'luisfelipesb9/raio-x-parlamentar-aberto' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || vars.ATUALIZACAO_AGENDADA == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rodar: ${{ steps.d.outputs.rodar }}
+      receita: ${{ steps.d.outputs.receita }}
+      simular: ${{ steps.d.outputs.simular }}
+      guardar: ${{ steps.d.outputs.guardar }}
+      anos_ceap: ${{ steps.d.outputs.anos_ceap }}
+      janela_inicio: ${{ steps.d.outputs.janela_inicio }}
+      janela_fim: ${{ steps.d.outputs.janela_fim }}
+    steps:
+      - name: Parâmetros da rodada
+        id: d
+        env:
+          EVENTO: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          IN_RECEITA: ${{ inputs.receita }}
+          IN_SIMULAR: ${{ inputs.simular }}
+          IN_ARTEFATO: ${{ inputs.guardar_artefato }}
+          IN_ANOS: ${{ inputs.anos_ceap }}
+          IN_INI: ${{ inputs.janela_inicio }}
+          IN_FIM: ${{ inputs.janela_fim }}
+          VAR_ANOS: ${{ vars.ANOS_CEAP }}
+          VAR_INI: ${{ vars.JANELA_INICIO }}
+          VAR_FIM: ${{ vars.JANELA_FIM }}
+          VAR_PUBLICAR: ${{ vars.PUBLICAR_API }}
+        run: |
+          rodar=true
+          if [ "$EVENTO" = "workflow_dispatch" ]; then
+            receita="${IN_RECEITA,,}"; simular="${IN_SIMULAR,,}"; artefato="${IN_ARTEFATO,,}"
+          elif [ "$CRON" = "0 6 15 * *" ]; then
+            receita=baixar; simular=false; artefato=false
+          else
+            receita=cache; simular=false; artefato=false
+            if [ "$(date -u +%d)" = "15" ]; then
+              rodar=false
+              echo "::notice::Domingo dia 15: a rodada semanal não roda; o cron mensal de hoje faz a coleta completa."
+            fi
+          fi
+          anos="${IN_ANOS:-${VAR_ANOS:-2023,2024,2025}}"
+          ini="${IN_INI:-${VAR_INI:-2025-01-01}}"
+          fim="${IN_FIM:-${VAR_FIM:-2025-12-31}}"
+          # valida tudo o que vem de input/variável antes de chegar ao $GITHUB_OUTPUT e ao make
+          [[ "$receita" =~ ^(cache|baixar|pular)$ ]] || { echo "::error::receita inválida: $receita"; exit 1; }
+          [[ "$simular" =~ ^(true|false)$ ]] || { echo "::error::simular inválido (true/false)"; exit 1; }
+          [[ "$artefato" =~ ^(true|false)$ ]] || { echo "::error::guardar_artefato inválido (true/false)"; exit 1; }
+          [[ "$anos" =~ ^[0-9]{4}(,[0-9]{4})*$ ]] || { echo "::error::anos_ceap inválido (use 2023,2024)"; exit 1; }
+          [[ "$ini" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$fim" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] \
+            || { echo "::error::janela inválida (use AAAA-MM-DD)"; exit 1; }
+          guardar=false
+          if [ "$artefato" = "true" ] || [ "${VAR_PUBLICAR,,}" = "true" ]; then guardar=true; fi
+          {
+            echo "rodar=$rodar"; echo "receita=$receita"; echo "simular=$simular"; echo "guardar=$guardar"
+            echo "anos_ceap=$anos"; echo "janela_inicio=$ini"; echo "janela_fim=$fim"
+          } >> "$GITHUB_OUTPUT"
+          echo "rodar=$rodar receita=$receita simular=$simular anos_ceap=$anos janela=$ini..$fim guardar_artefato=$guardar"
+
+  atualiza:
+    needs: decide
+    if: needs.decide.outputs.rodar == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Nunca duas coletas ao mesmo tempo (seriam dois downloads das mesmas fontes); a segunda espera.
+    # Só neste job: uma publicação à espera de aprovação não segura as coletas seguintes.
+    concurrency:
+      group: atualiza-dados-coleta
+      cancel-in-progress: false
+    # Limite do runner hospedado: 6 h por job. A coleta medida levou ~1 h (proposições) + minutos
+    # nas demais fontes; o download da Receita não foi cronometrado.
+    timeout-minutes: 345
+    # Segredos da coleta (RAIO_X_ID_SALT, RFB_CNPJ_BASE_URL) ficam neste ambiente, restrito à main.
+    environment: coleta
+    outputs:
+      publicavel: ${{ steps.veredito.outputs.publicavel }}
+    env:
+      RECEITA: ${{ needs.decide.outputs.receita }}
+      SIMULAR: ${{ needs.decide.outputs.simular }}
+      GUARDAR_ARTEFATO: ${{ needs.decide.outputs.guardar }}
+      ANOS_CEAP: ${{ needs.decide.outputs.anos_ceap }}
+      JANELA_INICIO: ${{ needs.decide.outputs.janela_inicio }}
+      JANELA_FIM: ${{ needs.decide.outputs.janela_fim }}
+    # Os segredos entram só nos passos que os usam (env por passo), não nas actions de terceiros.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Caminhos da rodada
+        run: |
+          {
+            echo "ORIGEM_NACIONAL=$RUNNER_TEMP/raio_x_nacional_origem.duckdb"
+            echo "MES_ATUAL=$(date -u +%Y-%m)"
+          } >> "$GITHUB_ENV"
+
+      - name: Pré-condições (segredos e impressão do sal)
+        env:
+          RAIO_X_ID_SALT: ${{ secrets.RAIO_X_ID_SALT }}
+          RAIO_X_ID_SALT_FP: ${{ vars.RAIO_X_ID_SALT_FP }}
+          # o endereço da Receita (leva token) só existe na rodada que baixa
+          RFB_CNPJ_BASE_URL: ${{ needs.decide.outputs.receita == 'baixar' && secrets.RFB_CNPJ_BASE_URL || '' }}
+        run: |
+          # Só se confere SE existe e SE bate; o valor nunca é impresso (o GitHub também o mascara no log).
+          if [ -z "${RAIO_X_ID_SALT}" ]; then
+            echo "::error::Segredo RAIO_X_ID_SALT ausente (ambiente 'coleta'). Tem de ser o MESMO sal da produção, senão os ids pseudonimizados mudam. Ver docs/operacao-atualizacao.md."
+            exit 1
+          fi
+          if [ -z "${RAIO_X_ID_SALT_FP}" ]; then
+            echo "::error::Variável RAIO_X_ID_SALT_FP ausente: é a impressão digital do sal da produção (scripts/impressao_sal.py). Sem ela não há como saber se o sal é o da produção. Ver docs/operacao-atualizacao.md."
+            exit 1
+          fi
+          if ! python3 -m scripts.impressao_sal --conferir "$RAIO_X_ID_SALT_FP"; then
+            echo "::error::RAIO_X_ID_SALT não confere com RAIO_X_ID_SALT_FP: não é o sal da produção (ou a impressão foi gerada errada). Nada foi coletado."
+            exit 1
+          fi
+          if [ "$RECEITA" = "baixar" ] && [ -z "${RFB_CNPJ_BASE_URL}" ]; then
+            echo "::error::receita=baixar exige o segredo RFB_CNPJ_BASE_URL (endereço do compartilhamento público da Receita)."
+            exit 1
+          fi
+          echo "RAIO_X_ID_SALT: presente e confere; RFB_CNPJ_BASE_URL: $([ -n "${RFB_CNPJ_BASE_URL}" ] && echo presente || echo 'não usado nesta rodada')"
+
+      - name: Liberar disco (Receita)
+        if: env.RECEITA != 'pular' && env.SIMULAR != 'true'
+        run: |
+          df -h / | tail -1
+          # SDKs pré-instalados no runner que este job não usa (~20-30 GB). O runner é descartável.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+
+      - name: Espaço mínimo
+        if: env.SIMULAR != 'true'
+        run: |
+          # Receita: 7,2 GB de zips + o mesmo tanto para empacotar/desempacotar o cache + bruto (~1 GB) e banco.
+          if [ "$RECEITA" = "pular" ]; then minimo=8; else minimo=25; fi
+          livre=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+          echo "livre: ${livre} GB; mínimo: ${minimo} GB"
+          if [ "$livre" -lt "$minimo" ]; then
+            echo "::error::Disco insuficiente: ${livre} GB livres, precisa de ${minimo} GB."
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked
+
+      - name: Simulação (make -n, sem coletar)
+        if: env.SIMULAR == 'true'
+        run: |
+          {
+            echo "## Simulação (nada foi coletado)"
+            echo ""
+            echo "Segredos e impressão do sal conferidos. Comandos que a rodada executaria (receita=$RECEITA):"
+            echo ""
+            echo '```'
+            # mesmos argumentos dos passos reais (ARGS só no ingest; no cache entram também
+            # --receita-sem-baixar e --receita-competencia, decididos depois de restaurar o cache)
+            make -n ingest-nacional ORIGEM_NACIONAL="$ORIGEM_NACIONAL" ANOS_CEAP="$ANOS_CEAP" \
+              JANELA_INICIO="$JANELA_INICIO" JANELA_FIM="$JANELA_FIM" ARGS="--receita-dir $RECEITA_DIR"
+            make -n publicar-nacional verifica-nacional verifica-publico-nacional deploy-check-nacional \
+              ORIGEM_NACIONAL="$ORIGEM_NACIONAL" DESTINO_NACIONAL="$DESTINO_NACIONAL" ANOS_CEAP="$ANOS_CEAP"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # ---- Receita: o cache guarda só os zips OFICIAIS da competência (dado aberto, CPF já mascarado
+      # pela Receita). Nunca a origem, o bruto das outras fontes nem a base: cache de repositório
+      # público pode ser lido por quem abre um PR.
+      - name: Restaurar zips da Receita do cache
+        id: cache_receita
+        if: env.RECEITA == 'cache' && env.SIMULAR != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: data/receita
+          key: receita-zips-${{ env.MES_ATUAL }}
+          restore-keys: receita-zips-
+
+      - name: Argumentos da Receita
+        if: env.SIMULAR != 'true'
+        env:
+          CHAVE: ${{ steps.cache_receita.outputs.cache-matched-key }}
+        run: |
+          case "$RECEITA" in
+            pular)
+              echo "LIMITE_RFB=0" >> "$GITHUB_ENV"
+              echo "ARGS_RECEITA=" >> "$GITHUB_ENV"
+              echo "::warning::Rodada sem Receita: a base fica sem empresas e sócios e NÃO será publicada." ;;
+            cache)
+              if [ -z "$CHAVE" ]; then
+                echo "::error::Nenhum zip da Receita no cache (expira após 7 dias sem uso). Rode manualmente com receita=baixar (ou espere a execução mensal do dia 15)."
+                exit 1
+              fi
+              comp="${CHAVE#receita-zips-}"
+              [[ "$comp" =~ ^[0-9]{4}-[0-9]{2}$ ]] || { echo "::error::chave de cache inesperada: $CHAVE"; exit 1; }
+              {
+                echo "LIMITE_RFB=50"
+                echo "ARGS_RECEITA=--receita-dir $RECEITA_DIR --receita-sem-baixar --receita-competencia $comp"
+                echo "COMPETENCIA_RECEITA=$comp"
+              } >> "$GITHUB_ENV"
+              echo "Receita do cache: competência $comp (sem rede)" ;;
+            baixar)
+              echo "LIMITE_RFB=50" >> "$GITHUB_ENV"
+              echo "ARGS_RECEITA=--receita-dir $RECEITA_DIR" >> "$GITHUB_ENV" ;;
+          esac
+
+      # ---- Coleta. Sem --reusar-raw: tudo é baixado de novo (só a Receita vem do cache). Downloads
+      # sequenciais, com as pausas e novas tentativas que cada fonte já tem no código.
+      - name: Coleta (make ingest-nacional)
+        id: ingest
+        if: env.SIMULAR != 'true'
+        timeout-minutes: 240
+        env:
+          RAIO_X_ID_SALT: ${{ secrets.RAIO_X_ID_SALT }}
+          RFB_CNPJ_BASE_URL: ${{ needs.decide.outputs.receita == 'baixar' && secrets.RFB_CNPJ_BASE_URL || '' }}
+        run: |
+          make ingest-nacional ORIGEM_NACIONAL="$ORIGEM_NACIONAL" ANOS_CEAP="$ANOS_CEAP" \
+            JANELA_INICIO="$JANELA_INICIO" JANELA_FIM="$JANELA_FIM" LIMITE_RFB="$LIMITE_RFB" \
+            ARGS="$ARGS_RECEITA" 2>&1 | sed -u -E "$MASCARA_CPF"
+
+      - name: Competência baixada
+        id: comp_baixada
+        if: steps.ingest.outcome == 'success' && env.RECEITA == 'baixar'
+        run: |
+          # API pública do provedor (sources/rfb/receita_mensal.py): competências com todos os zips íntegros
+          comp=$(uv run python -c "import os; from sources.rfb.receita_mensal import ProvedorReceitaMensal as P; print((P(diretorio=os.environ['RECEITA_DIR'], baixar=False).competencias_completas_no_disco() or [''])[-1])")
+          [[ "$comp" =~ ^[0-9]{4}-[0-9]{2}$ ]] || { echo "::warning::nenhuma competência completa em $RECEITA_DIR; cache não salvo"; exit 0; }
+          # só a competência completa vai para o cache (uma recusada pela metade fica de fora)
+          find "$RECEITA_DIR" -mindepth 1 -maxdepth 1 ! -name "$comp" -exec rm -rf {} +
+          echo "competencia=$comp" >> "$GITHUB_OUTPUT"
+          echo "COMPETENCIA_RECEITA=$comp" >> "$GITHUB_ENV"
+
+      - name: Salvar zips da Receita no cache
+        if: steps.comp_baixada.outputs.competencia != ''
+        uses: actions/cache/save@v6
+        with:
+          path: data/receita
+          key: receita-zips-${{ steps.comp_baixada.outputs.competencia }}
+
+      - name: Liberar os zips da Receita
+        if: steps.ingest.outcome == 'success' && env.RECEITA != 'pular'
+        run: rm -rf "$RECEITA_DIR" && df -h / | tail -1
+
+      # Receita velha (o download mensal falhando mês após mês e o cache servindo a mesma competência)
+      # não é publicada. Só avalia; o veredito decide.
+      - name: Idade da Receita
+        id: idade_receita
+        if: steps.ingest.outcome == 'success' && env.RECEITA != 'pular'
+        run: |
+          comp="${COMPETENCIA_RECEITA:-}"
+          if ! [[ "$comp" =~ ^[0-9]{4}-[0-9]{2}$ ]]; then
+            echo "velha=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Não foi possível saber a competência da Receita usada: a base não será publicada."
+            exit 0
+          fi
+          meses=$(( (10#${MES_ATUAL:0:4} * 12 + 10#${MES_ATUAL:5:2}) - (10#${comp:0:4} * 12 + 10#${comp:5:2}) ))
+          echo "Receita: competência $comp, $meses mês(es) antes de $MES_ATUAL (máximo $RECEITA_MAX_MESES)"
+          if [ "$meses" -gt "$RECEITA_MAX_MESES" ]; then
+            echo "velha=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Receita da competência $comp tem $meses meses (máximo $RECEITA_MAX_MESES): a base não será publicada. Rode com receita=baixar."
+          else
+            echo "velha=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ---- Motor + varredura de CPF + banco enxuto (o `publicar-nacional` já roda o motor sobre
+      # a ORIGEM; `make infer` sozinho apontaria para data/raio_x.duckdb, o banco errado).
+      - name: Motor, varredura e base enxuta (make publicar-nacional)
+        id: publicar
+        if: steps.ingest.outcome == 'success'
+        timeout-minutes: 60
+        env:
+          RAIO_X_ID_SALT: ${{ secrets.RAIO_X_ID_SALT }}
+        run: |
+          make publicar-nacional ORIGEM_NACIONAL="$ORIGEM_NACIONAL" DESTINO_NACIONAL="$DESTINO_NACIONAL" \
+            2>&1 | sed -u -E "$MASCARA_CPF"
+
+      # As duas verificações gravam a saída (já mascarada) em $RUNNER_TEMP: o resumo tira dela só a
+      # linha "N conferências: X ok, Y com divergência, Z não verificadas".
+      - name: Verificação contra os brutos (make verifica-nacional)
+        id: verifica
+        if: steps.publicar.outcome == 'success'
+        timeout-minutes: 45
+        env:
+          RAIO_X_ID_SALT: ${{ secrets.RAIO_X_ID_SALT }}
+        run: |
+          make verifica-nacional ORIGEM_NACIONAL="$ORIGEM_NACIONAL" ANOS_CEAP="$ANOS_CEAP" \
+            2>&1 | sed -u -E "$MASCARA_CPF" | tee "$RUNNER_TEMP/verifica.log"
+
+      - name: Base enxuta contra a origem (make verifica-publico-nacional)
+        id: verifica_publico
+        if: steps.verifica.outcome == 'success'
+        timeout-minutes: 30
+        env:
+          RAIO_X_ID_SALT: ${{ secrets.RAIO_X_ID_SALT }}
+        run: |
+          make verifica-publico-nacional ORIGEM_NACIONAL="$ORIGEM_NACIONAL" DESTINO_NACIONAL="$DESTINO_NACIONAL" \
+            2>&1 | sed -u -E "$MASCARA_CPF" | tee "$RUNNER_TEMP/verifica_publico.log"
+
+      - name: Deploy check (make deploy-check-nacional)
+        id: deploy_check
+        if: steps.verifica_publico.outcome == 'success'
+        timeout-minutes: 10
+        env:
+          RAIO_X_ID_SALT: ${{ secrets.RAIO_X_ID_SALT }}
+        run: |
+          make deploy-check-nacional DESTINO_NACIONAL="$DESTINO_NACIONAL" 2>&1 | sed -u -E "$MASCARA_CPF"
+
+      - name: Veredito
+        id: veredito
+        if: always()
+        env:
+          S_INGEST: ${{ steps.ingest.outcome }}
+          S_PUBLICAR: ${{ steps.publicar.outcome }}
+          S_VERIFICA: ${{ steps.verifica.outcome }}
+          S_VERIFICA_PUB: ${{ steps.verifica_publico.outcome }}
+          S_DEPLOY_CHECK: ${{ steps.deploy_check.outcome }}
+          RECEITA_VELHA: ${{ steps.idade_receita.outputs.velha }}
+        run: |
+          publicavel=false
+          if [ "$S_INGEST" = success ] && [ "$S_PUBLICAR" = success ] && [ "$S_VERIFICA" = success ] \
+             && [ "$S_VERIFICA_PUB" = success ] && [ "$S_DEPLOY_CHECK" = success ] \
+             && [ "$RECEITA" != pular ] && [ "$SIMULAR" != true ] && [ "$RECEITA_VELHA" = false ]; then
+            publicavel=true
+          fi
+          echo "publicavel=$publicavel" >> "$GITHUB_OUTPUT"
+          echo "publicavel=$publicavel"
+          # verificações ok mas Receita velha: o job fica vermelho para ninguém achar que publicou
+          if [ "$S_DEPLOY_CHECK" = success ] && [ "$RECEITA_VELHA" = true ]; then exit 1; fi
+
+      - name: Guardar a base pública enxuta (artefato)
+        if: steps.veredito.outputs.publicavel == 'true' && env.GUARDAR_ARTEFATO == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: base-publica-nacional
+          path: data/nacional/raio_x_publico.duckdb
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Resumo
+        if: always()
+        env:
+          S_INGEST: ${{ steps.ingest.outcome }}
+          S_PUBLICAR: ${{ steps.publicar.outcome }}
+          S_VERIFICA: ${{ steps.verifica.outcome }}
+          S_VERIFICA_PUB: ${{ steps.verifica_publico.outcome }}
+          S_DEPLOY_CHECK: ${{ steps.deploy_check.outcome }}
+          PUBLICAVEL: ${{ steps.veredito.outputs.publicavel }}
+          RECEITA_VELHA: ${{ steps.idade_receita.outputs.velha }}
+          VAR_PUBLICAR: ${{ vars.PUBLICAR_API }}
+        run: |
+          # Só situação dos passos e contagens agregadas: nenhum nome, CPF ou trecho de relatório.
+          contagem() { if [ -f "$1" ]; then grep -E '^[0-9]+ conferências:' "$1" | tail -1 || true; fi; }
+          cv="$(contagem "$RUNNER_TEMP/verifica.log")"; cvp="$(contagem "$RUNNER_TEMP/verifica_publico.log")"
+          {
+            echo "## Atualização da base nacional"
+            echo ""
+            echo "receita=\`${RECEITA:-?}\` · competência da Receita: \`${COMPETENCIA_RECEITA:-não usada}\` · simular=\`${SIMULAR:-?}\` · CEAP \`${ANOS_CEAP:-?}\` · votos \`${JANELA_INICIO:-?}\` a \`${JANELA_FIM:-?}\`"
+            echo ""
+            if [ "$RECEITA_VELHA" = "true" ]; then
+              echo "> **Receita velha ou desconhecida** (competência \`${COMPETENCIA_RECEITA:-?}\`, máximo ${RECEITA_MAX_MESES} meses): esta base **não** é publicada. Rode com \`receita=baixar\`."
+              echo ""
+            fi
+            echo "| Passo | Situação | Conferências |"
+            echo "|---|---|---|"
+            echo "| coleta (ingest-nacional) | ${S_INGEST:-não rodou} | |"
+            echo "| motor, varredura e base enxuta (publicar-nacional) | ${S_PUBLICAR:-não rodou} | |"
+            echo "| verificação contra os brutos (verifica-nacional) | ${S_VERIFICA:-não rodou} | ${cv:-—} |"
+            echo "| base enxuta contra a origem (verifica-publico-nacional) | ${S_VERIFICA_PUB:-não rodou} | ${cvp:-—} |"
+            echo "| deploy-check-nacional | ${S_DEPLOY_CHECK:-não rodou} | |"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$PUBLICAVEL" = "true" ] && [ -f "$DESTINO_NACIONAL" ]; then
+            uv run python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, os, duckdb
+          caminho = os.environ["DESTINO_NACIONAL"]
+          con = duckdb.connect(caminho, read_only=True)
+          meta = {k: json.loads(v) for k, v in con.execute("SELECT chave, valor FROM publicacao_meta").fetchall()}
+          mb = os.path.getsize(caminho) / 1e6
+          print(f"Base enxuta: {mb:.1f} MB · {meta.get('n_deputados')} deputados · {meta.get('n_findings')} achados · "
+                f"{meta.get('n_nos')} nós e {meta.get('n_arestas')} arestas no grafo.")
+          PY
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            if [ "${VAR_PUBLICAR,,}" = "true" ]; then
+              echo "Tudo verificado. O job \`publicar-api\` aguarda aprovação no ambiente \`producao\` (deploy de PREVIEW). **Aprove em até 3 dias**: depois disso o artefato com a base expira e o job falha sem publicar." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "Tudo verificado. **Não publicado**: a publicação está desligada (variável \`PUBLICAR_API\`)." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          elif [ "$SIMULAR" = "true" ]; then
+            echo "Simulação: nada foi coletado nem publicado." >> "$GITHUB_STEP_SUMMARY"
+          else
+            motivo="falhou antes da coleta (segredos, impressão do sal, disco ou cache da Receita)"
+            for par in "coleta:$S_INGEST" "publicar-nacional:$S_PUBLICAR" "verifica-nacional:$S_VERIFICA" \
+                       "verifica-publico-nacional:$S_VERIFICA_PUB" "deploy-check-nacional:$S_DEPLOY_CHECK"; do
+              passo="${par%%:*}"; sit="${par#*:}"
+              # 'skipped' = não chegou a rodar porque um passo anterior falhou
+              if [ -n "$sit" ] && [ "$sit" != success ] && [ "$sit" != skipped ]; then motivo="o passo $passo terminou como '$sit'"; break; fi
+            done
+            if [ "$S_DEPLOY_CHECK" = success ]; then
+              if [ "$RECEITA" = "pular" ]; then motivo="rodada com receita=pular (base sem Receita nunca é publicada)"; fi
+              if [ "$RECEITA_VELHA" = "true" ]; then motivo="Receita velha ou desconhecida (competência ${COMPETENCIA_RECEITA:-?})"; fi
+            fi
+            {
+              echo "**Não publicado.** Motivo: $motivo."
+              echo "Detalhes no log do passo (CPF mascarado); os relatórios completos ficam só no runner, que é descartado."
+              echo "Runbook: \`docs/operacao-atualizacao.md\`, seção \"Quando falha\"."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Publicação: SEGUNDO interruptor (PUBLICAR_API) + aprovação humana no ambiente `producao`.
+  # Faz só um deploy de PREVIEW da API; conferir `/saude` e promover para produção é manual.
+  # O artefato com a base dura 3 dias: aprovar depois disso faz este job falhar (sem publicar nada).
+  # Caminho NUNCA validado: ver docs/operacao-atualizacao.md antes de ligar.
+  publicar-api:
+    needs: atualiza
+    if: >-
+      needs.atualiza.outputs.publicavel == 'true' && vars.PUBLICAR_API == 'true' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Grupo próprio: uma base mais nova substitui a que ainda espera aprovação.
+    concurrency:
+      group: atualiza-dados-publicar
+      cancel-in-progress: true
+    timeout-minutes: 30
+    environment: producao
+    steps:
+      # Pasta limpa: checkout novo + só a base pública no único caminho que o .vercelignore reabre.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Pré-condições (segredos e impressão do sal)
+        env:
+          RAIO_X_ID_SALT: ${{ secrets.RAIO_X_ID_SALT }}
+          RAIO_X_ID_SALT_FP: ${{ vars.RAIO_X_ID_SALT_FP }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          faltam=""
+          for v in RAIO_X_ID_SALT VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            [ -n "${!v}" ] || faltam="$faltam $v"
+          done
+          if [ -n "$faltam" ]; then
+            echo "::error::Segredos ausentes no ambiente 'producao':$faltam"
+            exit 1
+          fi
+          if [ -z "${RAIO_X_ID_SALT_FP}" ]; then
+            echo "::error::Variável RAIO_X_ID_SALT_FP ausente (impressão do sal da produção; ver docs/operacao-atualizacao.md)."
+            exit 1
+          fi
+          if ! python3 -m scripts.impressao_sal --conferir "$RAIO_X_ID_SALT_FP"; then
+            echo "::error::RAIO_X_ID_SALT do ambiente 'producao' não confere com RAIO_X_ID_SALT_FP. Nada foi publicado."
+            exit 1
+          fi
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: base-publica-nacional
+          path: data/sample
+      - name: Nome do arquivo esperado pelo .vercelignore
+        run: test -f data/sample/raio_x_publico.duckdb && ls -l data/sample
+
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --locked
+      - name: Deploy check (pasta que vai ao ar)
+        env:
+          RAIO_X_ID_SALT: ${{ secrets.RAIO_X_ID_SALT }}
+        run: make deploy-check
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Deploy de PREVIEW da API (Vercel CLI)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          url=$(npx --yes vercel@66.6.0 deploy --yes --token "$VERCEL_TOKEN")
+          {
+            echo "## Preview da API"
+            echo ""
+            echo "Preview: $url"
+            echo ""
+            echo "Antes de promover: conferir \`/saude\` (status ok, pseudonimizado true, n_deputados e n_findings esperados)"
+            echo "logado na Vercel. Promover: \`vercel promote <url-do-preview>\` (manual; ver docs/operacao-atualizacao.md)."
+          } >> "$GITHUB_STEP_SUMMARY"
