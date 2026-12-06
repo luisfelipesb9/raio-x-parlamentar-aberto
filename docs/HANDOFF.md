@@ -53,7 +53,8 @@ cd web && pnpm install && pnpm dev                     # web em http://localhost
 2. **R05**: agora tem dados (`make sample` usa `--incluir-proposicoes`): 10 findings.
 3. **CPF do deputado**: resolvido. `CamaraSource.fetch(detalhar_deputados=...)` (flag `--detalhar-deputados`, já em `make sample`) busca `GET /deputados/{id}`; na amostra 20/20 candidaturas ligam por CPF (cf 1,0) e 20/20 PEP por CPF (0,95).
 4. **Calibração**: CFs das regras e limiares (z=3,5; razão 3; etc.) são escolhas do especialista, **não** calibradas
-   com dados rotulados (ver relatório, seção de limitações).
+   com dados rotulados (ver relatório, seção de limitações). Análise de sensibilidade na base nacional e proposta de
+   método em `docs/relatorio/sensibilidade-limiares.md` (`scripts/sensibilidade.py`); a calibração em si segue por fazer (issue #18).
 5. Validação com leigos (plano, passo 9): não feita. Comparação externa: parcial, R01 e R05 em amostra
    de 20 deputados da base nacional; R04 não comparada, Jarbas fora do ar (`docs/relatorio/comparacao-externa.md`).
 6. Fato `processo` (guardrail R08) ainda sem fonte: o guardrail existe, mas nenhum plugin produz `processo`.
