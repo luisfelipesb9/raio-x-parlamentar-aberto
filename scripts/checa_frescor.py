@@ -12,9 +12,11 @@ publicados com no máximo N dias" pode afirmar sem inventar.
 
 Só lê um endpoint público, sem segredo. Só biblioteca padrão.
 
-Códigos de saída: 0 tudo dentro do limite; 1 alguma fonte vencida (ou sem data); 2 resposta
-inválida ou API fora do ar. Com `--so-avisar` sai 0 nos três casos (o workflow usa enquanto a
-atualização automática não está ligada) e o problema fica só no aviso e no resumo.
+Códigos de saída: 0 tudo dentro do limite; 1 alguma fonte vencida (ou sem data); 2 erro de uso
+(argumento inválido, inclusive `--url` que não seja https, `nan` ou número <= 0); 3 resposta
+inválida (JSON fora do formato, data ilegível ou NO FUTURO) ou API fora do ar. Com `--so-avisar`
+os códigos 1 e 3 viram 0 (o workflow usa enquanto a atualização automática não está ligada) e o
+problema fica só no aviso e no resumo; erro de uso continua saindo 2 (é configuração errada).
 
 Uso:
     uv run python -m scripts.checa_frescor --url https://raio-x-parlamentar-api.vercel.app
@@ -23,14 +25,17 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
+import math
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 URL_PADRAO = "https://raio-x-parlamentar-api.vercel.app"
@@ -38,7 +43,9 @@ MAX_DIAS_PADRAO = 7.0
 TIMEOUT_PADRAO = 30.0
 USER_AGENT = "raio-x-checa-frescor/1.0"
 
-OK, VENCIDO, INVALIDO = 0, 1, 2
+OK, VENCIDO, USO, INVALIDO = 0, 1, 2, 3
+# Folga para relógios levemente diferentes; além disso, data no futuro é resposta inválida (não "fresca").
+TOLERANCIA_FUTURO = timedelta(minutes=10)
 
 
 class ErroCobertura(Exception):
@@ -98,6 +105,8 @@ def avaliar(cobertura: Any, agora: datetime, max_dias: float = MAX_DIAS_PADRAO,
             raise ErroCobertura("item de 'fontes' sem o nome da fonte")
         nome = f["fonte"]
         quando = _instante(f.get("coletado_em_max"), nome)
+        if quando is not None and quando > agora + TOLERANCIA_FUTURO:
+            raise ErroCobertura(f"coletado_em_max de {nome!r} está no futuro ({quando.isoformat()})")
         idade = None if quando is None else max(0.0, (agora - quando).total_seconds() / 86400)
         res.fontes.append(FonteAvaliada(nome, quando, idade, limites.get(nome, max_dias)))
     return res
@@ -117,9 +126,12 @@ def buscar(url_base: str, timeout: float = TIMEOUT_PADRAO,
             corpo = r.read()
     except urllib.error.HTTPError as e:
         raise ErroCobertura(f"HTTP {e.code} em {url}") from e
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        motivo = getattr(e, "reason", e)
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
+        # HTTPException: IncompleteRead, BadStatusLine, RemoteDisconnected... (resposta cortada ou torta)
+        motivo = getattr(e, "reason", None) or type(e).__name__
         raise ErroCobertura(f"API fora do ar ou inacessível ({url}): {motivo}") from e
+    except ValueError as e:  # URL que o urllib não consegue montar
+        raise ErroCobertura(f"endereço inválido: {url}") from e
     try:
         return json.loads(corpo)
     except (ValueError, UnicodeDecodeError) as e:
@@ -152,30 +164,42 @@ def relatorio_md(res: Resultado | None, url: str, erro: str | None = None) -> st
     return "\n".join(linhas + [""])
 
 
+def _numero_positivo(texto: str) -> float | None:
+    try:
+        v = float(texto)
+    except ValueError:
+        return None
+    return v if math.isfinite(v) and v > 0 else None  # recusa nan, inf e <= 0
+
+
 def _limite(texto: str) -> tuple[str, float]:
     fonte, sep, dias = texto.partition("=")
-    try:
-        valor = float(dias)
-    except ValueError:
-        valor = -1.0
-    if not sep or not fonte.strip() or valor <= 0:
-        raise argparse.ArgumentTypeError(f"use FONTE=DIAS com DIAS > 0, recebi {texto!r}")
+    valor = _numero_positivo(dias)
+    if not sep or not fonte.strip() or valor is None:
+        raise argparse.ArgumentTypeError(f"use FONTE=DIAS com DIAS finito e > 0, recebi {texto!r}")
     return fonte.strip(), valor
 
 
 def _positivo(texto: str) -> float:
-    try:
-        v = float(texto)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(f"número esperado, recebi {texto!r}") from e
-    if v <= 0:
-        raise argparse.ArgumentTypeError("tem de ser maior que zero")
+    v = _numero_positivo(texto)
+    if v is None:
+        raise argparse.ArgumentTypeError(f"número finito e maior que zero esperado, recebi {texto!r}")
     return v
+
+
+def _url_https(texto: str) -> str:
+    try:
+        u = urllib.parse.urlsplit(texto.strip())
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"URL inválida: {texto!r}") from e
+    if u.scheme != "https" or not u.hostname or u.query or u.fragment:
+        raise argparse.ArgumentTypeError(f"use uma URL https sem query, ex.: {URL_PADRAO}; recebi {texto!r}")
+    return texto.strip()
 
 
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--url", default=os.environ.get("RAIO_X_API_URL") or URL_PADRAO,
+    ap.add_argument("--url", type=_url_https, default=os.environ.get("RAIO_X_API_URL") or URL_PADRAO,
                     help="endereço base da API (padrão: $RAIO_X_API_URL ou %(default)s)")
     ap.add_argument("--max-dias", type=_positivo, default=MAX_DIAS_PADRAO,
                     help="idade máxima de cada fonte, em dias (padrão: %(default)s)")
@@ -183,7 +207,8 @@ def _parser() -> argparse.ArgumentParser:
                     help="limite próprio de uma fonte (repetível)")
     ap.add_argument("--timeout", type=_positivo, default=TIMEOUT_PADRAO, help="segundos (padrão: %(default)s)")
     ap.add_argument("--so-avisar", action="store_true",
-                    help="sai 0 mesmo com fonte vencida ou API fora do ar (o problema fica no aviso)")
+                    help="sai 0 mesmo com fonte vencida ou API fora do ar (o problema fica no aviso); "
+                         "erro de uso continua saindo 2")
     ap.add_argument("--anotar-github", action="store_true",
                     help="emite ::warning::/::error:: e escreve o resumo em $GITHUB_STEP_SUMMARY")
     return ap

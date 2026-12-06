@@ -1,4 +1,5 @@
 """scripts/checa_frescor.py: dentro do prazo, vencido, resposta inválida e API fora do ar, sem rede."""
+import http.client
 import io
 import json
 import urllib.error
@@ -148,3 +149,53 @@ def test_limite_mal_formado_e_erro_de_uso(arg):
     with pytest.raises(SystemExit) as e:
         cf.main(["--limite", arg], _abrir_com(_cobertura()), AGORA)
     assert e.value.code == 2
+
+
+# ---------------------------------------------------------------- revisão: uso, rede torta e datas no futuro
+
+@pytest.mark.parametrize("url", ["raio-x-parlamentar-api.vercel.app", "http://api.exemplo.test", "ftp://x.test",
+                                 "https://", "https://api.exemplo.test/?a=1", "nada"])
+def test_url_que_nao_e_https_e_erro_de_uso_mesmo_com_so_avisar(url):
+    with pytest.raises(SystemExit) as e:
+        cf.main(["--url", url, "--so-avisar"], _abrir_com(_cobertura(x="2026-12-04T00:00:00Z")), AGORA)
+    assert e.value.code == cf.USO
+
+
+@pytest.mark.parametrize("args", [["--max-dias", "nan"], ["--max-dias", "inf"], ["--max-dias", "-1"],
+                                  ["--limite", "x=nan"], ["--limite", "x=inf"], ["--timeout", "nan"]])
+def test_nan_inf_e_negativo_sao_erro_de_uso(args):
+    with pytest.raises(SystemExit) as e:
+        cf.main(args, _abrir_com(_cobertura(x="2026-12-04T00:00:00Z")), AGORA)
+    assert e.value.code == cf.USO
+
+
+def test_codigos_de_uso_e_de_resposta_invalida_sao_diferentes():
+    assert len({cf.OK, cf.VENCIDO, cf.USO, cf.INVALIDO}) == 4
+
+
+@pytest.mark.parametrize("exc", [
+    http.client.IncompleteRead(b"{", 10),
+    http.client.BadStatusLine("lixo"),
+    http.client.RemoteDisconnected("fechou"),
+    ValueError("unknown url type"),
+])
+def test_resposta_cortada_ou_url_que_o_urllib_recusa_viram_invalido(exc, capsys):
+    assert cf.main([], _abrir_erro(exc), AGORA) == cf.INVALIDO
+    assert "FALHA:" in capsys.readouterr().out
+    assert cf.main(["--so-avisar"], _abrir_erro(exc), AGORA) == cf.OK
+
+
+def test_leitura_cortada_no_meio_do_corpo_vira_invalido():
+    class _Cortada(_Resp):
+        def read(self, *a):
+            raise http.client.IncompleteRead(b'{"fontes"', 100)
+    assert cf.main([], lambda req, timeout: _Cortada(b""), AGORA) == cf.INVALIDO
+
+
+def test_data_no_futuro_e_resposta_invalida_e_nao_fresca():
+    with pytest.raises(cf.ErroCobertura, match="no futuro"):
+        cf.avaliar(_cobertura(camara_api_v2="2026-12-06T12:00:00Z"), AGORA)
+    # folga de relógio de alguns minutos é aceita
+    res = cf.avaliar(_cobertura(camara_api_v2="2026-12-05T12:05:00Z"), AGORA)
+    assert res.codigo == cf.OK and res.fontes[0].idade_dias == 0.0
+    assert cf.main([], _abrir_com(_cobertura(x="2027-01-01T00:00:00Z")), AGORA) == cf.INVALIDO
