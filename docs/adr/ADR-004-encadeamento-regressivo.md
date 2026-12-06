@@ -1,5 +1,5 @@
 # ADR-004 — Encadeamento regressivo com `requer` e detecção de ciclo
-Status: Proposto · 2026-11-22
+Status: Aceito · 2026-11-22 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 O plano pede encadeamento **regressivo** para responder perguntas ("o deputado X merece atenção da fiscalização?").

@@ -1,5 +1,5 @@
 # ADR-003 — Separação R06/R06b e teto de CF para identidade não confirmada
-Status: Proposto · 2026-11-22
+Status: Aceito · 2026-11-22 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 O circuito doador-sócio-fornecedor casa o sócio de uma empresa paga com a CEAP e um doador pessoa física da

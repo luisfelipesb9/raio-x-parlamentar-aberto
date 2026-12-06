@@ -1,5 +1,5 @@
 # ADR-012 — Fonte IBGE de população por município e "emendas por habitante" na R07
-Status: Proposto · 2026-12-05
+Status: Aceito · 2026-12-05 (aceito em 2026-12-06: a decisão está implementada e mesclada na `main`)
 
 ## Contexto
 A R07 compara os votos do deputado nas cidades que receberam emendas dele com os votos nas demais cidades do estado, mas o valor
