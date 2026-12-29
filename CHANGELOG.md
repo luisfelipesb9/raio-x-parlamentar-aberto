@@ -25,6 +25,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). 
   mais velha que 7 dias (só aviso por padrão; `FRESCOR_FALHAR` reprova; configuração errada reprova sempre).
 - `ProvedorReceitaMensal.competencias_completas_no_disco()`: competências com todos os zips íntegros (usado pelo workflow).
 ### Alterado
+- Menos CPU na Vercel: a API manda `s-maxage` de 7 dias (menos em `/saude` e em erros) e as páginas do site são refeitas a cada dia, não a cada hora.
+  Base nova publicada na API aparece na API na hora e no site em até 24 horas.
 - "Fontes e método" diz em linguagem simples o intervalo das últimas coletas ("Dados coletados entre DD/MM/AAAA e DD/MM/AAAA"), quantas fontes estão
   na data mais antiga e quais não têm data de coleta; a coluna "Coletado até" passa a "Última coleta desta fonte".
 - A API, quando o banco foi gerado por `make publicar`, deixa de carregar todos os fatos na partida: lê o grafo materializado e consulta

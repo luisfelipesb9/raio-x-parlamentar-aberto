@@ -8,7 +8,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 // A rota é dinâmica (o id vem da URL): o cache fica por conta destes cabeçalhos e do cache da própria leitura da API.
-const CACHE_NORMAL = "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400";
+const CACHE_NORMAL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400";
 const CACHE_CURTO = "public, max-age=60, s-maxage=60"; // API fora do ar: não prender a imagem genérica por muito tempo
 
 const TEXTO = "Dados públicos explicados, com fonte e nível de certeza";

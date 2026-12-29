@@ -389,6 +389,15 @@ def test_api_abre_o_banco_somente_leitura(store, tmp_path, monkeypatch):
         outro.con.close()
 
 
+def test_cache_na_cdn_so_em_resposta_ok_e_varia_por_origem(client):
+    for origem in ({}, {"Origin": "http://localhost:3000"}):
+        r = client.get("/deputados/1", headers=origem)
+        assert r.headers["cache-control"] == "public, max-age=0, s-maxage=604800"
+        assert r.headers["vary"] == "Origin"
+    for caminho in ("/saude", "/deputados/999", "/deputados?page=0"):
+        assert "cache-control" not in client.get(caminho).headers
+
+
 def test_cors_origens_via_env_e_curinga_ignorado(store, monkeypatch):
     monkeypatch.setenv("RAIO_X_CORS_ORIGINS", "https://app.exemplo.com/, *")
     with TestClient(create_app(store=store)) as c:
