@@ -61,12 +61,12 @@ describe("imagem OG do deputado", () => {
     expect(textos(capturado.elemento)).not.toContain("FICHA DO DEPUTADO");
   });
 
-  it("falha da API tem cache curto; resposta normal tem cache de 1 hora", async () => {
+  it("falha da API tem cache curto; resposta normal tem cache de 1 dia na CDN", async () => {
     buscar.mockRejectedValue(new Error("rede"));
     await chamar("9900001");
     expect(capturado.opcoes?.headers?.["Cache-Control"]).toMatch(/max-age=60\b/);
     buscar.mockResolvedValue({ id: "1", nome: "A", partido: null, uf: null, foto: null });
     await chamar("1");
-    expect(capturado.opcoes?.headers?.["Cache-Control"]).toMatch(/max-age=3600\b/);
+    expect(capturado.opcoes?.headers?.["Cache-Control"]).toMatch(/s-maxage=86400\b/);
   });
 });

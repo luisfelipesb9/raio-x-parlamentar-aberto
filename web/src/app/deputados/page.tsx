@@ -8,8 +8,8 @@ import { canonical } from "@/lib/seo";
 import { rotuloUf } from "@/lib/ufs";
 import { servidorTodosDeputados } from "@/lib/server-api";
 
-/** ISR de uma hora (literal exigido pelo Next; igualdade com REVALIDAR_SEGUNDOS é checada em isr-literal.test.ts). */
-export const revalidate = 3600;
+/** ISR de um dia (literal exigido pelo Next; igualdade com REVALIDAR_SEGUNDOS é checada em isr-literal.test.ts). */
+export const revalidate = 86400;
 
 const DESCRICAO =
   "Lista de todos os deputados federais da base do Raio-X Parlamentar, por estado, com link para a ficha de cada um em linguagem simples.";
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 /**
  * Sem API (ou com lista vazia, banco ainda sem carga) não há o que listar: tratado como falha.
  * Em requisição, o erro sobe para o error.tsx (nada fica em cache). No `next build` (CI sem API),
- * `connection()` tira a página do pré-render: ela não quebra o build nem congela "0 deputados" por 1 h;
+ * `connection()` tira a página do pré-render: ela não quebra o build nem congela "0 deputados" por um dia;
  * vira dinâmica nesse build. Com API e dados no build, sai estática com ISR.
  */
 async function carrega(): Promise<DeputadoResumo[]> {

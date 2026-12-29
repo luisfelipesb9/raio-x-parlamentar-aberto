@@ -6,7 +6,7 @@ export const NOME_SITE = "Raio-X Parlamentar";
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
 
 /** Quantos segundos uma página renderizada no servidor vale antes de ser refeita (ISR). */
-export const REVALIDAR_SEGUNDOS = 3600;
+export const REVALIDAR_SEGUNDOS = 86400;
 
 export const DESCRICAO_PADRAO =
   "Tudo o que é público sobre deputados federais, explicado em linguagem simples, com nível de certeza e link para a fonte oficial.";

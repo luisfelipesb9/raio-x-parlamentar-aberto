@@ -11,13 +11,13 @@ import { canonical, NOME_SITE, urlAbsoluta } from "@/lib/seo";
 import { servidorGet, servidorGetOuNull } from "@/lib/server-api";
 
 /**
- * ISR: a ficha é gerada no servidor na primeira visita e reaproveitada por uma hora.
+ * ISR: a ficha é gerada no servidor na primeira visita e reaproveitada por um dia.
  * - `generateStaticParams` devolve `[]`: nenhuma ficha é gerada no `next build` (o build não depende da API,
  *   que no CI não existe), e `dynamicParams` (ligado por padrão) gera cada ficha sob demanda e a guarda em cache.
  * - O valor de `revalidate` precisa ser um literal para o Next o ler; o teste `isr-literal.test.ts` garante
  *   que ele é igual a `REVALIDAR_SEGUNDOS` (lib/seo.ts), que as chamadas à API também usam.
  */
-export const revalidate = 3600;
+export const revalidate = 86400;
 export const dynamicParams = true;
 
 export function generateStaticParams(): { id: string }[] {

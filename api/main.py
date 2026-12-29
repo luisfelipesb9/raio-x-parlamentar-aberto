@@ -52,6 +52,10 @@ PAGE_SIZE_MAX = 100
 PROFUNDIDADE_MAX = 2
 MAX_NOS_GRAFO = 300
 MAX_EM_COMUM = 50
+# A base só muda com um deploy novo, e o cache da CDN da Vercel é separado por deploy: guardar por 7 dias
+# não serve dado velho e evita acordar a função a cada ficha. `max-age=0`: o navegador sempre confere na CDN.
+CACHE_CDN = "public, max-age=0, s-maxage=604800"
+SEM_CACHE = frozenset({"/saude"})
 
 ID_DEPUTADO = r"^[A-Za-z0-9_\-]{1,32}$"
 ID_DEPUTADO_NUMERICO = r"^[0-9]{1,12}$"  # /metricas devolve o id como inteiro
@@ -149,6 +153,15 @@ def create_app(db_path: str | Path | None = None, *, store: Store | None = None,
                   description="API somente leitura sobre dados públicos de deputados federais.")
     app.add_middleware(CORSMiddleware, allow_origins=_origens(), allow_methods=["GET"],
                        allow_headers=[], allow_credentials=False)
+
+    @app.middleware("http")
+    async def _cache_na_cdn(request: Request, call_next):
+        resp = await call_next(request)
+        if request.method == "GET" and resp.status_code == 200 and request.url.path not in SEM_CACHE:
+            resp.headers["Cache-Control"] = CACHE_CDN
+            # sem isto, a resposta guardada para o servidor do site (sem Origin) iria ao navegador sem o cabeçalho de CORS
+            resp.headers["Vary"] = "Origin"
+        return resp
 
     # ---- erros em RFC 7807 ----
     @app.exception_handler(StarletteHTTPException)

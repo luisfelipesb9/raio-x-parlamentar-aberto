@@ -14,7 +14,7 @@ describe("servidorGet", () => {
     await expect(servidorGet("/saude")).resolves.toEqual({ ok: 1 });
     const [url, init] = f.mock.calls[0] as [string, { next: unknown }];
     expect(url).toBe("http://localhost:8000/saude");
-    expect(init.next).toEqual({ revalidate: 3600 });
+    expect(init.next).toEqual({ revalidate: 86400 });
   });
 
   it("converte 404 em ApiError nao_encontrado e servidorGetOuNull devolve null", async () => {

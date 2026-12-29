@@ -7,7 +7,7 @@ import { servidorGet, servidorTodosDeputados } from "@/lib/server-api";
 import { fallbackSeBuild, montaSitemap, ultimaColeta } from "@/lib/sitemap";
 
 // Precisa ser um literal (o Next lê isto na análise do build). Mesmo valor de REVALIDAR_SEGUNDOS em lib/seo.ts.
-export const revalidate = 3600;
+export const revalidate = 86400;
 
 /**
  * Rotas fixas + uma ficha por deputado. Se a API não responder: no build (ex.: CI) devolve só as rotas fixas;

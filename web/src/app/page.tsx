@@ -13,8 +13,8 @@ import { datasetLd } from "@/lib/jsonld";
 import { canonical } from "@/lib/seo";
 import { servidorGet } from "@/lib/server-api";
 
-/** ISR de uma hora (literal exigido pelo Next; igualdade com REVALIDAR_SEGUNDOS é checada em isr-literal.test.ts). */
-export const revalidate = 3600;
+/** ISR de um dia (literal exigido pelo Next; igualdade com REVALIDAR_SEGUNDOS é checada em isr-literal.test.ts). */
+export const revalidate = 86400;
 
 export const metadata: Metadata = { alternates: canonical("/") };
 
